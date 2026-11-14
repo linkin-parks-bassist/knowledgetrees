@@ -1,11 +1,10 @@
 ---
 status: green
-revised_at: "2026-09-18T12:22:12+10:00"
+revised_at: "2026-11-14T16:29:02+11:00"
 ---
 
-There is no context-free right leaf size. A reasoning agent should weigh semantic
-relation, likely discovery paths, expected joint use, lifecycle, and retrieval cost.
-A broader leaf can load irrelevant context; a fragmented answer can cost traversal,
-tool calls, duplicated metadata, drift, and reconstruction. Those are considerations,
-not a formula or ruling. Whether to preserve, split, or combine leaves remains a
-contextual maintenance judgment.
+Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass.
+
+Split by meaning before size becomes a problem. Length prompts an ownership review; it supplies no automatic cut point. A cohesive procedure can remain substantial when its steps must be used together. For example, installation, access policy, and troubleshooting usually deserve separate answers even when they concern the same tool.
+
+Read each source and check for existing destination owners first. Add missing focused answers or rewrite existing owners, carrying each claim with its evidence, qualifications, blockers, and relevant proofs. Then rewrite the source to its remaining concern and update incoming links, orientation, and spine projections. Review expiry and proof coverage separately for each resulting leaf; creating a green destination does not verify transferred claims. Verify the resulting answers and retrieval routes. Splitting uses several guarded writes, so inspect partial results after a conflict or interruption before retrying. Preserve source content until its destination is established.

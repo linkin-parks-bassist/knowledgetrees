@@ -97,10 +97,11 @@ TOOLS = [
          "entitles you to kt_renew it.",
          {"address": ADDRESS}, ["address"], read_only=True),
     tool("kt_rewrite", "Rewrite a leaf",
-         "Recompute the complete current answer; remove stale/log-shaped content, preserve valid knowledge. Git owns history. "
-         "Use a whole-read or committed Revision hash. Growth beyond 500 words bounces once (two above 1,000, three above 2,000); "
-         "reconsider before retrying. Short or shorter answers pass immediately. Omitted lifecycle options persist. "
-         "Returns diff and committed revision; dry runs consume no bounces.",
+         "Rewrite the whole answer with its Revision; preserve valid knowledge. "
+         "Split concerns with different questions, owners, or review lifecycles; trimming cannot repair mixed scope. "
+         "Establish destinations with kt_add/kt_rewrite, then rewrite the source with links. "
+         "Growth beyond 500/1,000/2,000 words bounces once/twice/three times; review before retrying. "
+         "Short or shorter answers pass immediately. Omitted metadata persists. Returns diff/revision; previews consume no bounces.",
          {"address": ADDRESS,
           "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Revision hash from a whole-leaf read or successful rewrite"},
           "answer": {"type": "string", "description": "Complete current Markdown answer body (no front matter or chronology)"},

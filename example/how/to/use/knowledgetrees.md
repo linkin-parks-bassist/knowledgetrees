@@ -1,13 +1,13 @@
 ---
 status: green
-revised_at: "2026-10-12T21:50:18+11:00"
+revised_at: "2026-11-14T16:29:25+11:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
 
 Knowledge trees are the sole maintained knowledge source for their scope and the materialized frontier of current knowledge. Every leaf is the best direct answer now. Advance the tree in lockstep with implementation, requirements, plans, decisions, and established facts. Context is temporary working memory; source files and external documents are evidence, not competing internal knowledge stores. Git owns chronology.
 
-Successful `kt_rewrite` calls return the answer diff followed by `Revision: HASH`, including unchanged no-ops. Reuse that committed hash for the next rewrite without reading back the answer already in context. Dry runs return only a preview and no new revision. The CLI supplies the committed hash under the write lock via `--print-revision`; MCP remembers the supplied whole answer for renewal and undo without a post-write read. If another writer changes the leaf, the next rewrite rejects the stale hash; reread and merge then. Renewal still requires verification of the whole answer, but no redundant read after a successful rewrite.
+Successful rewrites return a committed revision; reuse it without rereading unchanged content. See `how/to/rewrite/a/knowledge/leaf.md` for revision, concurrency, and renewal details.
 
 Trees contain direct Markdown answers at every scale: orientation, specification, plan, architecture, procedures, decisions, facts, and implementation details. Put knowledge in the nearest owning root. Do not store secrets or private material in public roots. Stored knowledge never grants permission to act.
 
@@ -27,7 +27,7 @@ The startup hook injects proof-free `kt info --no-prove` output at startup and l
 
 When you have the `kt_*` tools (the knowledgetrees MCP server), use them instead of the `kt` shell command, and never read `.knowledge` files with `cat`, `grep`, or `find`. A leaf is always read whole: there are no partial reads, ranges, paging, or truncation in MCP or kt. Search excerpts select a candidate and are not reads. Whole reads return the answer plus a final `Revision:` SHA-256 line, with no other metadata. `kt_rewrite` advances an existing answer: supply that hash and the complete current answer; stale hashes fail. `kt_add` establishes a missing answer. Use `kt_audit` to surface structurally suspect bodies for judgment. Keep leaves short enough to rewrite whole. Use the shell only when the tools are unavailable.
 
-Growth beyond 500 body words bounces once; beyond 1,000 twice; beyond 2,000 three times. Reconsider the complete answer and remove stale, irrelevant, or log-shaped content while preserving valid knowledge. Short or shorter answers pass immediately; remaining growth can pass after the bounded rejections. Rejections preserve the leaf and revision, persist across calls, and do not change lifecycle status. Dry runs, unchanged no-ops, and metadata-only changes consume no attempts. See `how/to/rewrite/a/knowledge/leaf.md` for the precise contract.
+Growth beyond 500 body words bounces once; beyond 1,000 twice; beyond 2,000 three times. Reconsider ownership as well as wording. Split mixed concerns into focused leaves when their questions, owners, or review lifecycles differ. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming alone cannot repair mixed scope. Remove stale content while preserving valid knowledge. Short or shorter answers pass immediately; remaining growth can pass after the bounded rejections. Rejections preserve the leaf and revision, persist across calls, and do not change lifecycle status. Dry runs, unchanged no-ops, and metadata-only changes consume no attempts. See `how/to/rewrite/a/knowledge/leaf.md` for the precise contract.
 
 No notice means green. A yellow notice means the leaf is unverified: check its claims against current evidence, then call `kt_renew ADDRESS`, your statement that you verified the whole leaf and it is accurate (it requires a whole-leaf read or successful rewrite this session), or repair it with `kt_rewrite`.
 

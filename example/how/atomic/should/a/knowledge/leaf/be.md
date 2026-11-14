@@ -1,15 +1,9 @@
 ---
 status: green
-revised_at: "2026-09-27T14:41:17+10:00"
+revised_at: "2026-11-14T16:31:35+11:00"
 ---
 
-Semantic atomicity is guidance, not a maintenance rule. A reasoning agent decides in
-context whether two related pieces of knowledge belong in one leaf or two. Relevant
-considerations include how strongly they are related, how an uncertain agent is
-likely to discover them, whether they are normally needed together, and whether they
-share an owner, volatility, review condition, proof predicate, or reuse pattern.
-Branch fan-out, file and tool-call cost, duplicated metadata, links, and drift may
-also matter. No single consideration mechanically determines the boundary.
+Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
 
 Granularity is not an eligibility threshold. One function's behavior or rationale,
 a typedef location, an include-order rule, or a file/folder role can be a complete

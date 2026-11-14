@@ -1348,8 +1348,10 @@ def rewrite_growth_guard(snapshot, prior_body, replacement):
         f"kt: The leaf is long ({old_words} -> {new_words} words); rewrite refused "
         f"(reconsideration {count} of {budget}). Remove any stale, irrelevant, or 'log-shaped' "
         "content and make sure the complete answer contains only the frontier of knowledge "
-        "at the time of writing. Preserve still-valid knowledge. Consider splitting independently useful "
-        "content into separate leaves at their owning paths; keep cohesive knowledge together. A short answer (at most 500 words) "
+        "at the time of writing. Preserve still-valid knowledge. Review concern boundaries before retrying. Split "
+        "mixed concerns when their questions, owners, or review lifecycles differ; trimming alone cannot "
+        "repair mixed scope. Establish focused destination answers with kt_add or kt_rewrite, then rewrite "
+        "the source with links and update affected routes. Keep each claim with its evidence and qualifications. A short answer (at most 500 words) "
         "or an answer shorter than the current body is accepted immediately. Otherwise, "
         "reconsider the whole answer before retrying; growth is accepted after these bounded rejections.")
 
@@ -2336,7 +2338,7 @@ def command_parser():
     replacing = commands.add_parser("rewrite", help="rewrite a leaf body using its read revision",
         description="Rewrite the complete answer. Growth beyond 500 words is refused once, "
         "twice above 1,000 and three times above 2,000 words, asking for whole-leaf reconsideration; refusal exits 5 "
-        "without changing the leaf. Short or shorter answers pass immediately. Dry runs do not consume attempts. "
+        "without changing the leaf. Split concerns with different questions, owners, or review lifecycles; trimming alone cannot repair mixed scope. Short or shorter answers pass immediately. Dry runs do not consume attempts. "
         "--force skips that reconsideration for scripts that copy a leaf from a source of truth; it is not offered to agents through MCP.")
     replacing.set_defaults(handler=rewrite_leaf)
     replacing.add_argument("path", help="existing leaf address")

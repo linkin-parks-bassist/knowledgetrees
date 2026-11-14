@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-09-27T14:50:02+10:00"
+revised_at: "2026-11-14T16:29:00+11:00"
 name: "knowledgetrees-reconcile"
 description: "Use after kt misses or reusable discoveries: bring scoped knowledge to its current frontier before continuing; include truthful provenance and eligible proofs."
 ---
@@ -90,13 +90,7 @@ decision; Git owns chronology.
 
 ## Size and provenance
 
-Semantic atomicity is guidance, not a word-count cap or automatic partitioning rule.
-Consider relation, likely queries, joint use, ownership, lifecycle, volatility,
-fan-out, retrieval cost, and drift. A cohesive answer may be substantial. Expect
-many short leaves and fewer long ones, but never impose a distribution or file quota.
-Splitting and consolidation both require judgment, not mechanical optimization.
-Orientation and repository spine leaves deliberately aggregate coordinated truths;
-do not thin them into catalogs or inflate them with unrelated archive material.
+Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
 
 A new leaf gets `status: green` and `revised_at` automatically. `kt prove` records
 the evaluated status and only lowers it; `kt_renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` after manual review and is the way back up. Put substantive evidence and origin in the

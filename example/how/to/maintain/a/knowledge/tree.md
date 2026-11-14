@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-10-05T00:14:25+11:00"
+revised_at: "2026-11-14T16:29:26+11:00"
 name: "knowledgetrees-maintenance"
 description: "Use for proof checks, root setup, stale knowledge, and task completion; bring affected trees to the current frontier and keep the plan to remaining steps."
 ---
@@ -11,7 +11,7 @@ and procedure; it neither grants execution permission nor resurrects superseded
 requirements. Keep one clear canonical owner per answer across composed directory
 scopes, not parallel monolithic documentation authorities.
 
-Successful `kt_rewrite` calls return the answer diff followed by `Revision: HASH`, including unchanged no-ops. Reuse that committed hash for the next rewrite without reading back the answer already in context. Dry runs return only a preview and no new revision. The CLI supplies the committed hash under the write lock via `--print-revision`; MCP remembers the supplied whole answer for renewal and undo without a post-write read. If another writer changes the leaf, the next rewrite rejects the stale hash; reread and merge then. Renewal still requires verification of the whole answer, but no redundant read after a successful rewrite.
+Successful rewrites return a committed revision; reuse it without rereading unchanged content. See `how/to/rewrite/a/knowledge/leaf.md` for revision, concurrency, and renewal details.
 
 ## Current truth first
 
@@ -167,7 +167,7 @@ from manual `checked_at`. Elapsed expiry makes them yellow until independently r
 Agents should add expiry metadata when a factual answer is liable to change. Do not
 add expiry merely because content cannot be mechanically or independently verified.
 
-Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume the remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count whitespace-separated answer-body words, excluding generated metadata. Rejections preserve the leaf and revision. Remove stale, irrelevant, or log-shaped content while preserving valid knowledge. Consider splitting independently useful content into separate leaves; keep cohesive knowledge together. Reconsider the whole answer before retrying; identical retries cannot demonstrate review. Length is a pressure signal, not a diagnosis.
+Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume the remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count whitespace-separated answer-body words, excluding generated metadata. Rejections preserve the leaf and revision. Remove stale, irrelevant, or log-shaped content while preserving valid knowledge. Split mixed concerns into focused leaves when their questions, owners, or review lifecycles differ. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming alone cannot repair mixed scope. Reconsider the whole answer before retrying; identical retries cannot demonstrate review. Length is a pressure signal, not a diagnosis.
 
 Dry runs and metadata-only or unchanged writes do not consume bounce attempts. See `how/to/rewrite/a/knowledge/leaf.md` for counter persistence and CLI/MCP error semantics.
 

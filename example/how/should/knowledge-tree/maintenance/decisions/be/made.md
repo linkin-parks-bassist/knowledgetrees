@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-10-05T00:09:34+11:00"
+revised_at: "2026-11-14T16:29:02+11:00"
 ---
 
 Agents are required to use and maintain applicable knowledge trees: orient through
@@ -22,3 +22,5 @@ one rejection, two above 1,000, or three above 2,000 words, asking for whole-lea
 Short or shorter answers pass immediately; legitimate growth can pass after the
 bounded rejections. Preserve valid knowledge and choose its owning leaf by meaning.
 See `how/to/rewrite/a/knowledge/leaf.md` for the precise counting and retry contract.
+
+Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
