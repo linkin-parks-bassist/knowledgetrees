@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T10:05:21+11:00"
+revised_at: "2026-11-18T10:09:59+11:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -17,7 +17,7 @@ The CLI exits 5 for a length bounce; MCP returns a tool error and records no und
 
 Expiry is a review trigger for volatile claims, not scheduled invalidation or a substitute for evidence. `expires_every` suits recurring review; `expires_at` suits a known temporary boundary. Architecture, rationale, specifications, plans, and proof-complete stable claims do not receive arbitrary expiry. Renewal attests that the whole answer was checked.
 
-Green, yellow, and brown describe verification lifecycle only. Brown is a priority-one stop requiring report, diagnosis, repair, and re-check. Green does not certify unproved prose. Read-only structural audit: `kt audit` marks bodies over 1,000 words `suspect`, and bodies with ≥6 dates `quite-suspect`. These are gardening prompts, not findings or lifecycle states. Dates that are part of current machine state, schedules, queues, event records, or protocol identifiers are legitimate and must not be rewritten merely because audit reports them.
+Green, yellow, and brown describe verification lifecycle only. Brown is a priority-one stop requiring report, diagnosis, repair, and re-check. Green does not certify unproved prose. Read-only `kt audit` exempts core operating-instruction paths (see `how/to/use/kt.md`), marking bodies over 1,000 words `suspect`, and bodies with ≥6 dates `quite-suspect`. Labels prompt review without changing lifecycle. Dates that are part of current machine state, schedules, queues, event records, or protocol identifiers are legitimate and must not be rewritten merely because audit reports them.
 
 ## CLI and retrieval
 

@@ -1005,6 +1005,18 @@ def status_command(args):
 
 AUDIT_WORD_LIMIT = 1000
 AUDIT_DATE_MIN = 6
+# Core operating instructions are intentionally comprehensive; audit ordinary answers.
+AUDIT_CANONICAL_LEAVES = frozenset({
+    'how/to/use/knowledgetrees.md',
+    'how/should/an/agent/traverse/a/knowledge/tree.md',
+    'how/to/add/knowledge/leaves.md',
+    'how/to/maintain/a/knowledge/tree.md',
+    'how/should/legacy/documents/be/ingested/into/a/knowledge/tree.md',
+    'how/to/use/kt.md',
+    'how/to/check/knowledgetree/proofs.md',
+    'how/to/use/knowledgetree/hooks.md',
+    'how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md',
+})
 MONTHS = (
     "January|February|March|April|May|June|July|August|September|October|November|December|"
     "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
@@ -1052,6 +1064,8 @@ def audit_command(args):
     seen = set()
     for label, root in selected_leaf_roots(args, context):
         for path in leaves(root, context.access):
+            if path.relative_to(root).as_posix() in AUDIT_CANONICAL_LEAVES:
+                continue
             canonical = path.resolve()
             if canonical in seen:
                 continue
@@ -2395,7 +2409,7 @@ def command_parser():
     statusing.add_argument("--local", action="store_true")
     statusing.add_argument("--global", dest="global_root", action="store_true")
     statusing.add_argument("--root", help="one accessible knowledge-root directory")
-    auditing = commands.add_parser("audit", help="flag structurally suspect leaf bodies without changing lifecycle status")
+    auditing = commands.add_parser("audit", help="flag structurally suspect bodies, excluding core kt operating instructions")
     auditing.set_defaults(handler=audit_command)
     auditing.add_argument("--local", action="store_true")
     auditing.add_argument("--global", dest="global_root", action="store_true")

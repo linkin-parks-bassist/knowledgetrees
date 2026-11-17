@@ -50,7 +50,23 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
 - Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` gives access back (user's terminal). Approvals whose tree no longer exists are dropped automatically.
 - Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher identity. `kt actor bot-name allow` authorizes it across working directories and future registrations, without changing project grants. Inspect/reset with `kt actor bot-name [reset]`. Root deny/force-private still win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with the reason and counts, without running proofs or writing anything.
-- Structural audit: `kt audit [--local|--global|--root ROOT]` scans answer bodies without writing. More than 1,000 words is `suspect`; six or more ISO or written date-shaped strings are `quite-suspect`. These labels request classification and never change lifecycle state or diagnose poisoning. Dates are legitimate in current machine state, schedules, queues, event records, and protocol/version identifiers; do not rewrite those merely because they are reported.
+- Structural audit: `kt audit [--local|--global|--root ROOT]` scans answer bodies without writing, excluding the core operating-instruction paths listed below. More than 1,000 words is `suspect`; six or more ISO or written date-shaped strings are `quite-suspect`. These labels request classification and never change lifecycle state or diagnose poisoning. Dates are legitimate in current machine state, schedules, queues, event records, and protocol/version identifiers; do not rewrite those merely because they are reported.
+  The exact root-relative audit exemptions are:
+
+  - `how/to/use/knowledgetrees.md`
+  - `how/should/an/agent/traverse/a/knowledge/tree.md`
+  - `how/to/add/knowledge/leaves.md`
+  - `how/to/maintain/a/knowledge/tree.md`
+  - `how/should/legacy/documents/be/ingested/into/a/knowledge/tree.md`
+  - `how/to/use/kt.md`
+  - `how/to/check/knowledgetree/proofs.md`
+  - `how/to/use/knowledgetree/hooks.md`
+  - `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`
+
+  These paths are skipped in every root and excluded from `scanned`. Other paths,
+  including similarly named leaves, remain eligible. `kt status` and `kt prove`
+  still inspect exempt leaves normally.
+
 - Read: copy a returned address exactly into `kt open ADDRESS` (add `--lean`, as in `kt --lean open ADDRESS`, for the tools' output: answer body only, with a notice leading yellow or brown leaves; `--lean` also works on question lookups, `find`, and `info`). `local:PATH`
   selects only the current project; `global:PATH` selects only global knowledge.
   A qualified read never falls back to another root. General kt procedures normally

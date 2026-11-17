@@ -228,7 +228,8 @@ running and passing auto-green it, including sticky falsification. Missing,
 malformed, skipped, or failed proofs make it brown. The author must verify
 coverage; the engine cannot detect an uncovered sentence.
 
-`kt status` lists non-green leaves without executing proofs. `kt audit` separately
+`kt status` lists non-green leaves without executing proofs. `kt audit` skips the
+core kt operating-instruction paths listed in the CLI reference and separately
 flags bodies over 1,000 words as `suspect` and bodies containing six or more date-shaped strings as
 `quite-suspect`. Audit is read-only: these are review signals, not diagnoses or
 lifecycle states. Dates in current schedules, queues, events, machine state, and

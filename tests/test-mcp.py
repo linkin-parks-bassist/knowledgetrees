@@ -298,8 +298,12 @@ def main():
         audit_leaf = project / ".knowledge/what/is/audit-fixture.md"
         audit_leaf.parent.mkdir(parents=True, exist_ok=True)
         audit_leaf.write_text("---\nstatus: green\n---\n\n" + "Current on 2026-09-30.\n" * 6)
+        canonical_leaf = project / ".knowledge/how/to/use/knowledgetrees.md"
+        canonical_leaf.parent.mkdir(parents=True, exist_ok=True)
+        canonical_leaf.write_text("word " * 1001 + "2026-09-30 " * 6)
         error, text = tool("kt_audit", scope="local")
         assert not error and "quite-suspect\tlocal:what/is/audit-fixture.md" in text
+        assert "local:how/to/use/knowledgetrees.md" not in text
         error, text = tool("kt_status", scope="nowhere")
         assert error
         stale = project / ".knowledge/what/is/stale.md"
