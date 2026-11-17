@@ -154,7 +154,7 @@ before adding an answer or creating a proof. Hook behavior is explained in
 this procedure, at most once per five minutes per session, unless the turn already
 maintained the tree. That reminder does not replace agent
 judgment. Run `kt_audit` on affected roots: bodies over 1,000 words are suspect and
-date-shaped bodies are quite-suspect. These are inspection signals only; they never
+bodies containing six or more date-shaped strings are quite-suspect. These are inspection signals only; they never
 change lifecycle status or justify a mechanical rewrite. Dates are expected in some
 current operational answers, including machine state, schedules, queues, event records,
 and protocol/version identifiers; classify those as legitimate and leave them intact.

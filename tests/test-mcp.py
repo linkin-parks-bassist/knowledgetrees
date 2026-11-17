@@ -297,7 +297,7 @@ def main():
         assert not error and bake not in text
         audit_leaf = project / ".knowledge/what/is/audit-fixture.md"
         audit_leaf.parent.mkdir(parents=True, exist_ok=True)
-        audit_leaf.write_text("---\nstatus: green\n---\n\nCurrent on 2026-09-30.\n")
+        audit_leaf.write_text("---\nstatus: green\n---\n\n" + "Current on 2026-09-30.\n" * 6)
         error, text = tool("kt_audit", scope="local")
         assert not error and "quite-suspect\tlocal:what/is/audit-fixture.md" in text
         error, text = tool("kt_status", scope="nowhere")

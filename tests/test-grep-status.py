@@ -101,12 +101,15 @@ def main():
         long.write_text("---\nstatus: green\nrevised_at: '2026-09-12T12:00:00+00:00'\n---\n\n" + "word " * 1001)
         dated = project / ".knowledge/what/is/dated.md"
         dated.write_text("---\nstatus: green\nrevised_at: '2026-09-12T12:00:00+00:00'\n---\n\n"
-                         "Current contract, reviewed on 2026-09-30 and 30 September 2026.\n")
+                         "Current contract: 2026-09-30, 30 September 2026, 2026-10-01, 1 October 2026, 2026-11-01, 1 November 2026.\n")
+        for count in range(1, 6):
+            (dated.parent / f"few-{count}.md").write_text("2026-09-30 " * count)
+        long.write_text(long.read_text() + "2026-09-30 " * 5)
         audit_before = {p: p.read_bytes() for p in (project / ".knowledge").rglob("*.md")}
         audit = kt("audit", "--local").splitlines()
         assert audit[0].startswith("quite-suspect\tlocal:what/is/dated.md\twords=")
-        assert "dates=2" in audit[0] and "2026-09-30" in audit[0]
-        assert audit[1].startswith("suspect\tlocal:what/is/long.md\twords=1001\tdates=0")
+        assert "dates=6" in audit[0] and "2026-09-30" in audit[0]
+        assert audit[1].startswith("suspect\tlocal:what/is/long.md\twords=1006\tdates=5")
         assert audit[-1].endswith("suspect=1 quite-suspect=1")
         assert "dated.md" not in kt("audit", "--global")
         kt("audit", "--local", "--global", expected=2)

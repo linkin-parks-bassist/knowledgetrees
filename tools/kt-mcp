@@ -192,7 +192,7 @@ TOOLS = [
          read_only=True),
     tool("kt_audit", "Audit leaf shape",
          "Read-only structural audit of answer bodies. Reports leaves over 1,000 words as suspect and leaves containing "
-         "date-shaped strings as quite-suspect. These are review signals, never lifecycle states or diagnoses. Current "
+         "six or more date-shaped strings as quite-suspect. These are review signals, never lifecycle states or diagnoses. Current "
          "machine-state, scheduling, queue, event, and protocol-version leaves may legitimately contain dates and must "
          "not be rewritten merely because they are reported.",
          {"scope": {**SCOPE, "description": "Default: every accessible root"},

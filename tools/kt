@@ -1004,6 +1004,7 @@ def status_command(args):
 
 
 AUDIT_WORD_LIMIT = 1000
+AUDIT_DATE_MIN = 6
 MONTHS = (
     "January|February|March|April|May|June|July|August|September|October|November|December|"
     "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
@@ -1064,9 +1065,9 @@ def audit_command(args):
             scanned += 1
             word_count = len(BODY_WORDS.findall(body))
             dates = DATE_SHAPES.findall(body)
-            if not dates and word_count <= AUDIT_WORD_LIMIT:
+            if len(dates) < AUDIT_DATE_MIN and word_count <= AUDIT_WORD_LIMIT:
                 continue
-            severity = "quite-suspect" if dates else "suspect"
+            severity = "quite-suspect" if len(dates) >= AUDIT_DATE_MIN else "suspect"
             examples = list(dict.fromkeys(match.group(0) for match in DATE_SHAPES.finditer(body)))[:3]
             address = f"{label}:{path.relative_to(root).as_posix()}"
             fields = [severity, address, f"words={word_count}", f"dates={len(dates)}"]
