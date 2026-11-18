@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T15:27:37+11:00"
+revised_at: "2026-11-18T15:42:12+11:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
@@ -17,6 +17,20 @@ Current truth is the first priority. If checked evidence conflicts with an activ
 
 A change is not destaled merely because the most obvious leaf, tests, or proofs are current. Before completion, inventory every semantic owner and presentation affected by the old and new behavior: narrow and broad leaves, procedures, access or policy guidance, spec, plan, orientation when its map changed, public examples, README/help, generated or installed copies, and code-facing instructions. Use `kt_grep` for distinctive superseded terms and claims, then search the repository for the same concepts and read every hit in context. Search positively for the new behavior and negatively for old counts, old tool lists, old fallbacks, and old limitations. Repair each owner before installation or publication; a green proof sweep and zero instruction drift do not substitute for this semantic inventory.
 
+## Compose short leaves with inlining
+
+Use inlining to compose direct answers from focused owning leaves. Keep shared knowledge in one canonical owner and inline it where needed: composing leaves retain short stored sources, and future reads pick up the owner's current answer.
+
+Place a directive on its own line:
+
+```markdown
+![[how/to/check/knowledgetree/proofs.md]]
+```
+
+Unqualified paths select the containing root; `global:` or a registered root qualifier selects another root. Whole reads insert the answer at that line with visible source-address and revision boundaries, preserving provenance and imported verification notices. Nested inlines work; cycles stop explicitly. Ordinary Markdown links and `[[address]]` remain references for optional detail.
+
+Edit structured `source` or use `kt_read(raw=true)`, preserving directives. Checks, proofs, audits and growth limits inspect stored source without following inlines. Inline material needed to answer this leaf's question; each imported owner retains its own verification responsibility. Syntax, access and move safety: `how/to/inline/knowledge/leaves.md`.
+
 ## Start
 
 `kt init [ORIENTATION]` creates a neutral `.knowledge/` tree in the working directory with empty `how/`, `what/`, `where/`, `why/`, `does/`, and `is/` branches plus `where/am/i.md`; it assumes no project lifecycle. `kt init --project [ORIENTATION]` additionally creates empty spec and plan leaves for a repository project. The optional argument becomes the literal contents of `where/am/i.md`. Both forms register the new tree under `ask` without granting cross-project access and refuse an existing tree.
@@ -25,7 +39,7 @@ The startup hook injects proof-free `kt info --no-prove` output at startup and l
 
 ## Tools first, shell as fallback
 
-When you have the `kt_*` tools (the knowledgetrees MCP server), use them instead of the `kt` shell command, and never read `.knowledge` files with `cat`, `grep`, or `find`. A leaf is always read whole: there are no partial reads, ranges, paging, or truncation in MCP or kt. Search excerpts select a candidate and are not reads. Whole reads return the rendered answer and stored `Revision:` hash, plus structured unexpanded `source`. Standalone `![[address]]` lines render marked, cycle-safe inlines. Rewrite source and preserve directives; use `kt_read(raw=true)` for unexpanded reads. Checks, proofs and audits use stored bodies only. See `how/to/inline/knowledge/leaves.md`. `kt_rewrite` advances an existing answer: supply that hash and the complete current answer; stale hashes fail. `kt_add` establishes a missing answer. Use `kt_audit` to surface structurally suspect bodies for judgment; it skips core operating-instruction paths listed in `how/to/use/kt.md`. Keep leaves short enough to rewrite whole. Use the shell only when the tools are unavailable.
+When you have the `kt_*` tools (the knowledgetrees MCP server), use them instead of the `kt` shell command, and never read `.knowledge` files with `cat`, `grep`, or `find`. A leaf is always read whole: there are no partial reads, ranges, paging, or truncation in MCP or kt. Search excerpts select a candidate and are not reads. Whole reads return the rendered answer and stored `Revision:` hash, plus structured unexpanded `source`. `kt_rewrite` advances an existing answer: supply that hash and the complete current answer; stale hashes fail. `kt_add` establishes a missing answer. Use `kt_audit` to surface structurally suspect bodies for judgment; it skips core operating-instruction paths listed in `how/to/use/kt.md`. Keep leaves short enough to rewrite whole. Use the shell only when the tools are unavailable.
 
 Growth beyond 500 body words bounces once; beyond 1,000 twice; beyond 2,000 three times. Reconsider ownership as well as wording. Split mixed concerns into focused leaves when their questions, owners, or review lifecycles differ. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming alone cannot repair mixed scope. Remove stale content while preserving valid knowledge. Short or shorter answers pass immediately; remaining growth can pass after the bounded rejections. Rejections preserve the leaf and revision, persist across calls, and do not change lifecycle status. Dry runs, unchanged no-ops, and metadata-only changes consume no attempts. See `how/to/rewrite/a/knowledge/leaf.md` for the precise contract.
 
@@ -51,4 +65,4 @@ Tools, each with its shell fallback: `kt_info`, `kt_lookup`, `kt_find`, `kt_grep
 
 Use root-qualified addresses returned by kt. Access-required output is not a lookup miss. Call `kt_access_request` with the least sufficient preferred scope; when the harness supplies a stable session identity, temporary session access is available. If elicitation does not complete, the tool returns a one-time pending ID and changes nothing. A direct, unambiguous user instruction to see, read, or access the root, including “grant yourself access,” is explicit authorization once kt resolves that root. Unless the user requests broader access, use the least sufficient scope, normally project, and call `kt_access_confirm`; ask only when the root or intended scope is genuinely ambiguous. `kt_access_revoke` removes session access directly, narrows this project directly, and asks before wider changes. Never infer approval from the agent's own need, work around a refusal, or enable the permissions bypass. `force-private` always wins.
 
-Focused procedures: `how/should/an/agent/traverse/a/knowledge/tree.md`, `how/to/add/knowledge/leaves.md`, `how/to/maintain/a/knowledge/tree.md`, and `how/should/legacy/documents/be/ingested/into/a/knowledge/tree.md`.
+Focused procedures: `how/to/inline/knowledge/leaves.md`, `how/should/an/agent/traverse/a/knowledge/tree.md`, `how/to/add/knowledge/leaves.md`, `how/to/maintain/a/knowledge/tree.md`, and `how/should/legacy/documents/be/ingested/into/a/knowledge/tree.md`.

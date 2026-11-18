@@ -1,7 +1,9 @@
 ---
 status: green
-revised_at: "2026-11-18T15:28:31+11:00"
+revised_at: "2026-11-18T15:41:57+11:00"
 ---
+
+Compose answers by inlining focused canonical owners. Short stored sources reuse current answers with visible owner/revision provenance; ordinary links suit optional detail.
 
 Place a standalone `![[address]]` line in a leaf's answer to insert another answer when read. For example:
 

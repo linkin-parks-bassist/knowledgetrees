@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-14T16:29:00+11:00"
+revised_at: "2026-11-18T15:42:12+11:00"
 name: "knowledgetrees-reconcile"
 description: "Use after kt misses or reusable discoveries: bring scoped knowledge to its current frontier before continuing; include truthful provenance and eligible proofs."
 ---
@@ -78,7 +78,7 @@ buckets. For example, "how to check knowledgetree proofs" becomes
 
 Write the answer first, then the context, preconditions, limits, eligible proofs, and
 links needed to use it. Leaves directly answer their paths rather than outsourcing
-the answer to internal monolithic documents. Link alternate routes to a canonical
+the answer to internal monolithic documents. Compose needed shared answers with standalone `![[address]]` inlines, retaining short sources and visible owner/revision provenance; use ordinary links for optional detail. See `how/to/inline/knowledge/leaves.md`. Link alternate routes to a canonical
 answer instead of copying it; record the conclusion and the distinction that made
 it non-obvious. A leaf is a current answer, never a log. Recompute it from the evidence;
 the old body is material to reconsider, not a template to extend. Do not append task chronology,
@@ -90,7 +90,7 @@ decision; Git owns chronology.
 
 ## Size and provenance
 
-Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
+Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links or inline composition where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
 
 A new leaf gets `status: green` and `revised_at` automatically. `kt prove` records
 the evaluated status and only lowers it; `kt_renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` after manual review and is the way back up. Put substantive evidence and origin in the
