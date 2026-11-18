@@ -1,9 +1,9 @@
 ---
 status: green
-revised_at: "2026-11-14T16:29:26+11:00"
+revised_at: "2026-11-18T15:28:07+11:00"
 ---
 
-This is the shell reference for `kt`. When you have the `kt_*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `kt_rewrite`; no other metadata is shown. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
+This is the shell reference for `kt`. When you have the `kt_*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `kt_rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
 
 ## Success output policy
 
@@ -67,6 +67,7 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   including similarly named leaves, remain eligible. `kt status` and `kt prove`
   still inspect exempt leaves normally.
 
+- Inlining: standalone `![[address]]` lines expand in marked regions, with access checks and cycle protection. `kt_read(raw=true)` or `kt open --raw` reads source. `kt open --json` returns source, rendering, owner revision and imported revisions. Rewrite source and preserve directives. Checks, proofs, audits, growth and search never expand references. Syntax, limits and move safety: `how/to/inline/knowledge/leaves.md`.
 - Read: copy a returned address exactly into `kt open ADDRESS` (add `--lean`, as in `kt --lean open ADDRESS`, for the tools' output: answer body only, with a notice leading yellow or brown leaves; `--lean` also works on question lookups, `find`, and `info`). `local:PATH`
   selects only the current project; `global:PATH` selects only global knowledge.
   A qualified read never falls back to another root. General kt procedures normally
@@ -116,7 +117,7 @@ If no candidate meets the default 60% meaningful-keyword coverage threshold,
 search widens to the parent,
 one level at a time. This transparent lexical-coverage heuristic is not confidence
 or semantic similarity. `kt where is _` lists location leaves without a query.
-Exact question-path hits return full contents on stdout and their SHA-256 revision
+Exact question-path hits return full rendered contents on stdout and their SHA-256 revision
 on stderr, frontmatter included; they do not
 run proofs or establish correctness. Use `kt open` to read fallback list results.
 
@@ -147,7 +148,7 @@ no leaf paths/snippets; force-private roots expose no generated root identity ei
 
 `kt open global:how/to/add/knowledge/leaves.md` selects a global leaf explicitly;
 `local:` selects the exact local tree; `project:` is a compatibility alias. An unqualified relative path tries project
-then global. Absolute Markdown leaf paths also work. Complete content and frontmatter are returned on stdout; when the stored bytes lack
+then global. Absolute Markdown leaf paths also work. Complete rendered content and frontmatter are returned on stdout; `--raw` skips expansion. When the stored bytes lack
 a final newline, the CLI appends one for presentation only. Full reads also print
 Revision: HASH on stderr, hashing the stored bytes. Relative paths cannot escape the selected root.
 
@@ -168,8 +169,7 @@ Use `kt --pretty find leaves`, `kt find leaves --pretty`, or
 scores, longer excerpts, spacing, reminders, and terminal-only colors; `NO_COLOR`
 disables colors. Default output never emits ANSI colors, including in a terminal.
 Both modes preserve the complete content of exact question hits and `kt open`,
-including frontmatter; the only presentation difference is an appended final
-newline when the stored content lacks one. Search modes share ordering, limits, access checks, and exit statuses.
+including frontmatter and marked inline expansions. `open --raw` preserves source; output gains a final newline when needed. Search modes share ordering, limits, access checks, and exit statuses.
 Empty or weak-only keyword matches exit 1; blocked root access exits 3.
 Results show the current leaf status. Manual whole-leaf review time is stored in
 `checked_at`; proofs have no separate timestamp. Check relevant proofs before reliance.
@@ -210,13 +210,13 @@ the destination is retained; other inputs are removed. `--dry-run` writes/remove
 nothing. Sources are revision/inode checked before saving and removal; detected
 concurrent changes are retained. Cleanup across multiple files is not transactional:
 interruption or a conflict can leave sources beside the saved destination. Inspect
-that state before retrying so content is not duplicated. Source answer bodies, including unresolved blockers and next checks, survive.
+that state before retrying so content is not duplicated. Source answers retain unresolved blockers and next checks.
 A brown source keeps the combined leaf brown. Manual check time is reset for
 review; exact, timeless `Proof:` markers remain part of the combined answer.
 
-Move refuses an existing destination and preserves bytes. Same-filesystem moves
+Move refuses existing destinations, repairs accessible incoming inlines, and preserves outgoing meaning across roots. Remove refuses incoming inlines; combine additionally refuses active source directives. See `how/to/inline/knowledge/leaves.md`. Same-filesystem moves
 preserve hardlink identity; cross-filesystem moves copy exclusively before removing
 the source. Removing a name leaves other hardlinks intact. No command prunes empty
-canonical branches or updates links automatically. Review scope, links,
+canonical branches; ordinary links need manual review. Review scope, links,
 orientation, spine leaves, and affected proofs after maintenance.
 All operations enforce source/destination access and force-private boundaries.

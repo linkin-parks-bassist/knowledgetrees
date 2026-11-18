@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-09-27T14:45:19+10:00"
+revised_at: "2026-11-18T15:27:39+11:00"
 ---
 
 This is the project knowledge root for the `knowledgetrees` public repository maintained in this working directory.
@@ -21,7 +21,7 @@ not an operational orientation.
 - `how/` contains repository procedures: `how/to/work/on/this/repository.md`,
   `how/to/test/the/installer.md`, `how/to/test/proofs.md`, and
   `how/to/update/installed/kt/instructions.md`, and `how/to/audit/public/content/before/publishing.md`; architecture lives in `how/is/kt/structured.md`.
-- `what/` owns requirements and planned work: `what/is/the/spec.md` and
+- `what/` owns the inlining acceptance contract at `what/is/required/of/leaf/inlining.md` plus requirements and planned work: `what/is/the/spec.md` and
   `what/is/the/plan.md`.
 - `where/` establishes repository scope through `where/am/i.md`.
 - `why/` explains layout through `why/is/the/example/visible.md`, and lookup latency through

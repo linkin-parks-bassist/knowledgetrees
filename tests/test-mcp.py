@@ -105,7 +105,7 @@ def main():
         assert not listed["kt_init"]["annotations"]["destructiveHint"] and not listed["kt_init"]["annotations"]["readOnlyHint"]
         assert set(listed["kt_init"]["inputSchema"]["properties"]) == {"orientation", "project"}
         assert not listed["kt_register"]["annotations"]["destructiveHint"] and not listed["kt_register"]["annotations"]["readOnlyHint"]
-        assert set(listed["kt_read"]["inputSchema"]["properties"]) == {"address"}, "whole reads have no range or paging parameters"
+        assert set(listed["kt_read"]["inputSchema"]["properties"]) == {"address", "raw"}, "whole reads have only address and source/rendering selection"
         assert "instructions" in initialized["result"] and "kt_access_request" in initialized["result"]["instructions"]
         assert "kt_renew" in initialized["result"]["instructions"] and "shell" in initialized["result"]["instructions"]
         assert "priority-one incident" in initialized["result"]["instructions"]
@@ -288,6 +288,49 @@ def main():
         assert not error and "0 brown" in text and "0 failed · SUCCESS" in text and created.read_text() == before, "default prove must not stamp"
         error, text = tool("kt_prove", scope="galaxy")
         assert error
+
+        # Presentation newlines must not make an unchanged source look stale to renewal.
+        no_newline = project / ".knowledge/no-newline.md"
+        no_newline.write_text("No trailing newline.")
+        error, text = tool("kt_read", address="local:no-newline.md")
+        assert not error
+        error, text = tool("kt_renew", address="local:no-newline.md")
+        assert not error, text
+        no_newline.unlink()
+
+        # Inline rendering never becomes the editable source, undo history, or renewal evidence for a target.
+        inline_child = project / ".knowledge/what/is/inline-child.md"
+        inline_child.parent.mkdir(parents=True, exist_ok=True)
+        inline_child.write_text("---\nstatus: green\n---\n\nIMPORTED CONTENT.\n")
+        inline_parent = project / ".knowledge/what/is/inline-parent.md"
+        inline_parent.write_text("---\nstatus: green\n---\n\nOwner.\n![[what/is/inline-child.md]]\n")
+        inline_address = "local:what/is/inline-parent.md"
+        response = rpc("tools/call", {"name": "kt_read", "arguments": {"address": inline_address}})["result"]
+        assert not response["isError"]
+        structured = response["structuredContent"]
+        assert "IMPORTED CONTENT." in response["content"][0]["text"]
+        assert "IMPORTED CONTENT." not in structured["source"]
+        assert structured["inlines"][0]["address"] == "local:what/is/inline-child.md"
+        error, text = tool("kt_renew", address="local:what/is/inline-child.md")
+        assert error and "read this leaf first" in text
+        error, text = tool("kt_rewrite", address=inline_address, revision=structured["revision"],
+                           answer=structured["rendered"])
+        assert error and "generated inline regions" in text
+        error, text = tool("kt_rewrite", address=inline_address, revision=structured["revision"],
+                           answer=structured["source"].replace("Owner.", "Updated owner."))
+        assert not error and "IMPORTED CONTENT." not in inline_parent.read_text()
+        error, text = tool("kt_undo", address=inline_address)
+        assert not error and "Owner." in inline_parent.read_text() and "IMPORTED CONTENT." not in inline_parent.read_text()
+        error, text = tool("kt_read", address=inline_address, raw=True)
+        assert not error and "![[what/is/inline-child.md]]" in text and "IMPORTED CONTENT." not in text
+        response = rpc("tools/call", {"name": "kt_lookup", "arguments": {"question": "what is inline-parent"}})["result"]
+        assert not response["isError"] and "IMPORTED CONTENT." in response["content"][0]["text"]
+        assert response["structuredContent"]["source"] == structured["source"]
+        error, text = tool("kt_mv", source="local:what/is/inline-child.md", destination="local:what/is/inline-renamed.md",
+                           revision=hashlib.sha256(inline_child.read_bytes()).hexdigest())
+        assert not error and "inline-renamed.md" in inline_parent.read_text()
+        inline_parent.unlink()
+        (inline_child.parent / "inline-renamed.md").unlink()
 
         # ---- kt_info, kt_grep, kt_status, ranged reads, multi-edit, undo, JSON find, access status
         bake = "local:how/to/bake/the/fixture.md"

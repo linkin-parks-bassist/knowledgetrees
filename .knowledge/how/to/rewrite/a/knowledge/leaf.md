@@ -1,9 +1,9 @@
 ---
 status: green
-revised_at: "2026-11-14T16:30:12+11:00"
+revised_at: "2026-11-18T15:27:49+11:00"
 ---
 
-Agents use `kt_rewrite` as the only editing tool: first use `kt_read` or an exact lookup, which returns the complete answer plus its `Revision: HASH` and no other metadata, then pass that hash with the complete replacement answer. Neither MCP nor kt has partial leaf reads. Ranked excerpts are selectors, not reads, and supply no hash. The locked CLI rejects stale hashes. There is no partial edit: every change rewrites the whole answer, so its full contents are reconsidered each time. Keep leaves short enough to rewrite whole. The shell command below has the same whole-answer contract.
+Agents use `kt_rewrite` as the only editing tool: first use `kt_read` or an exact lookup, which returns the complete answer plus its `Revision: HASH` and structured unexpanded `source`, then pass that hash with the complete replacement source. Preserve `![[address]]` directives; use `kt_read(raw=true)` to edit without expansions. Generated regions cannot be stored. See the distributable `how/to/inline/knowledge/leaves.md`. Neither MCP nor kt has partial leaf reads. Ranked excerpts are selectors, not reads, and supply no hash. The locked CLI rejects stale hashes. There is no partial edit: every change rewrites the whole answer, so its full contents are reconsidered each time. Keep leaves short enough to rewrite whole. The shell command below has the same whole-answer contract.
 
 Successful `kt_rewrite` calls return the answer diff followed by `Revision: HASH`, including unchanged no-ops. Reuse that committed hash for the next rewrite without reading back the answer already in context. Dry runs return only a preview and no new revision. CLI `--print-revision` supplies the committed hash under lock; MCP remembers the answer for renewal and undo. If another writer changes the leaf, the next rewrite rejects the stale hash; reread and merge then. Renewal still requires verification of the whole answer, but no redundant read after a successful rewrite.
 

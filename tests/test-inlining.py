@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Inlining renders at read boundaries; storage, inspections and moves stay safe."""
+import argparse
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+CLI = Path(__file__).resolve().parents[1] / 'tools/kt'
+
+with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
+    base = Path(temporary)
+    root = base / 'project/.knowledge'
+    other = base / 'other/.knowledge'
+    private = base / 'private/.knowledge'
+    global_root = base / 'global'
+    for directory in (root, other, private, global_root):
+        directory.mkdir(parents=True)
+    config = base / 'config.json'
+    config.write_text(json.dumps({'roots': {
+        'home-tree': {'path': str(root), 'access': 'allow'},
+        'other': {'path': str(other), 'access': 'allow'},
+        'private': {'path': str(private), 'access': 'force-private'}}, 'projects': {}}))
+    env = {**os.environ, 'KT_CONFIG': str(config), 'KT_GLOBAL_ROOT': str(global_root),
+           'KT_ACCESS_STATE_DIR': str(base / 'access'), 'KT_REWRITE_STATE_DIR': str(base / 'rewrites')}
+
+    def write(relative, body, directory=root, metadata='status: green'):
+        path = directory / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('---\n' + metadata + '\n---\n\n' + body)
+        return path
+
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def run(*arguments, expected=0, cwd=None):
+        result = subprocess.run([sys.executable, str(CLI), *arguments], cwd=cwd or root.parent,
+                                env=env, text=True, capture_output=True)
+        assert result.returncode == expected, (arguments, result.stdout, result.stderr)
+        return result
+
+    def read(address):
+        return json.loads(run('open', '--json', address).stdout)
+
+    child = write('what/is/child.md', 'CHILD ANSWER.\n')
+    write('what/is/child.md', 'WRONG ROOT.\n', global_root)
+    parent = write('what/is/parent.md', 'Before.\n![[what/is/child.md]]\nAfter.\n')
+    original = parent.read_bytes()
+    result = read('local:what/is/parent.md')
+    assert result['source'] == 'Before.\n![[what/is/child.md]]\nAfter.\n'
+    assert result['revision'] == digest(parent) and parent.read_bytes() == original
+    assert result['rendered'].index('Before.') < result['rendered'].index('CHILD ANSWER.') < result['rendered'].index('After.')
+    assert '<!-- kt:inline begin local:what/is/child.md revision=' in result['rendered']
+    assert result['inlines'] == [{'address': 'local:what/is/child.md', 'revision': digest(child)}]
+    assert 'CHILD ANSWER.' in run('--lean', 'open', 'local:what/is/parent.md').stdout
+    assert 'CHILD ANSWER.' in run('--lean', 'what', 'is', 'parent').stdout
+    assert 'CHILD ANSWER.' not in run('open', '--raw', 'local:what/is/parent.md').stdout
+    assert read('local:what/is/parent.md')['source'] == json.loads(run('open', '--raw', '--json', 'local:what/is/parent.md').stdout)['source']
+    run('rewrite', 'local:what/is/parent.md', digest(parent), result['rendered'], expected=2)
+    assert parent.read_bytes() == original
+
+    # Ordinary links, embedded text, fenced examples, indentation and comments do not inline.
+    literal = write('what/is/literal.md', '[child](what/is/child.md)\n[[what/is/child.md]]\n'
+                    'Text ![[what/is/child.md]]\n```md\n![[what/is/child.md]]\n```\n'
+                    '~~~markdown\n![[what/is/child.md]]\n~~~\n    ![[what/is/child.md]]\n'
+                    '<!--\n![[what/is/child.md]]\n-->\n')
+    assert not read('local:what/is/literal.md')['inlines']
+    assert 'CHILD ANSWER.' not in read('local:what/is/literal.md')['rendered']
+
+    # Root-relative references stay with their containing leaf, even across roots and nested inlining.
+    write('what/is/grandchild.md', 'GRANDCHILD.\n', other)
+    write('what/is/foreign.md', '![[local:what/is/grandchild.md]]\n', other)
+    cross = write('what/is/cross.md', '![[other:what/is/foreign.md]]\n')
+    assert 'GRANDCHILD.' in read('local:what/is/cross.md')['rendered']
+    write('what/is/secret.md', 'NEVER LEAK THIS.', private)
+    cross.write_text('![[private:what/is/secret.md]]\n![[what/is/missing.md]]\n![[../escape.md]]\n')
+    result = read('local:what/is/cross.md')
+    assert result['rendered'].count('Inline unavailable:') == 3
+    assert 'NEVER LEAK' not in result['rendered'] and 'WRONG ROOT' not in result['rendered']
+    assert str(private) not in result['rendered']
+
+    # Stack-based detection permits repeated siblings and stops cycles, including hardlink aliases.
+    child.write_text('![[what/is/parent.md]]\n')
+    assert 'Circular inline reference stopped.' in read('local:what/is/parent.md')['rendered']
+    child.write_text('![[what/is/alias.md]]\n')
+    os.link(child, root / 'what/is/alias.md')
+    assert 'Circular inline reference stopped.' in read('local:what/is/child.md')['rendered']
+    (root / 'what/is/alias.md').unlink()
+    child.write_text('CHILD ANSWER.\n')
+    parent.write_text('![[what/is/child.md]]\n![[what/is/child.md]]\n')
+    assert read('local:what/is/parent.md')['rendered'].count('CHILD ANSWER.') == 2
+    child.write_text('---\nstatus: yellow\n---\n\nCHILD ANSWER.\n')
+    assert 'yellow leaf' in read('local:what/is/parent.md')['rendered']
+
+    # Expansion limits fail explicitly while a complete source read remains available.
+    limited = write('what/is/limited.md', '![[what/is/child.md]]\n' * 129)
+    failure = run('open', 'local:what/is/limited.md', expected=2)
+    assert 'expansion limit exceeded' in failure.stderr
+    assert run('open', '--raw', 'local:what/is/limited.md').stdout.count('![[what/is/child.md]]') == 129
+    limited.unlink()
+    for number in range(34):
+        write(f'chain/{number}.md', f'![[chain/{number + 1}.md]]\n' if number < 33 else 'END.\n')
+    assert 'expansion limit exceeded' in run('open', 'local:chain/0.md', expected=2).stderr
+    for leaf in (root / 'chain').glob('*.md'):
+        leaf.unlink()
+
+    # Inspection commands consume only stored text. Child proofs never become parent proofs.
+    child.write_text('---\nstatus: green\n---\n\n' + 'word ' * 1001 + '2026-10-01 ' * 6 +
+                     '\nA failing child assertion.\n\nProof:\n\n```sh\nexit 1\n```\n')
+    audit = run('audit', '--local').stdout
+    assert 'local:what/is/child.md' in audit and 'local:what/is/parent.md' not in audit
+    assert 'local:what/is/parent.md' not in run('grep', 'A failing child assertion.').stdout
+    assert '0 total' in run('prove', '--local', '--no-stamp', 'parent').stdout
+    assert '0 brown' in run('prove', '--local', '--no-stamp', 'parent').stdout
+    run('prove', '--local', '--no-stamp', 'child', expected=1)
+    assert len(read('local:what/is/parent.md')['source'].split()) == 2
+    child.write_text('CHILD ANSWER.\n')
+
+    # Rename retargets real directives, leaving ordinary references and examples untouched.
+    parent.write_text('![[what/is/child.md]]\n[ordinary](what/is/child.md)\n```\n![[what/is/child.md]]\n```\n')
+    external = write('what/is/referrer.md', '![[home-tree:what/is/child.md]]\n', other)
+    snapshots = {path: path.read_bytes() for path in (child, parent, external)}
+    preview = run('mv', 'local:what/is/child.md', 'local:what/is/renamed.md', '--expect', digest(child), '--dry-run').stdout
+    assert 'repair inline references' in preview
+    assert all(path.read_bytes() == data for path, data in snapshots.items())
+    run('mv', 'local:what/is/child.md', 'local:what/is/renamed.md', '--expect', '0' * 64, expected=4)
+    run('mv', 'local:what/is/child.md', 'local:what/is/renamed.md', '--expect', digest(child))
+    renamed = root / 'what/is/renamed.md'
+    assert not child.exists() and renamed.read_text() == 'CHILD ANSWER.\n'
+    assert parent.read_text().count('![[what/is/renamed.md]]') == 1
+    assert '[ordinary](what/is/child.md)' in parent.read_text()
+    assert '```\n![[what/is/child.md]]\n```' in parent.read_text()
+    assert 'renamed.md' in external.read_text()
+    assert 'CHILD ANSWER.' in read('local:what/is/parent.md')['rendered']
+    run('rm', 'local:what/is/renamed.md', '--expect', digest(renamed), expected=2)
+    run('combine', 'local:what/is/renamed.md', '-o', 'local:what/is/combined.md', expected=2)
+    assert renamed.exists() and not (root / 'what/is/combined.md').exists()
+
+    # Shared referrer inodes are repaired once and remain hardlinked.
+    shared = write('aaa/shared.md', '![[what/is/renamed.md]]\n')
+    shared_alias = root / 'bbb/shared.md'
+    shared_alias.parent.mkdir()
+    os.link(shared, shared_alias)
+    before_inode = shared.stat().st_ino
+    run('mv', 'local:what/is/renamed.md', 'local:what/is/renamed-again.md', '--expect', digest(renamed))
+    assert shared.stat().st_ino == before_inode and shared.samefile(shared_alias)
+    assert 'renamed-again.md' in shared.read_text()
+    renamed = root / 'what/is/renamed-again.md'
+    run('mv', 'local:what/is/renamed-again.md', 'local:what/is/renamed.md', '--expect', digest(renamed))
+    renamed = root / 'what/is/renamed.md'
+
+    # Cross-root movement preserves root-local outgoing meaning and rebases a self-reference.
+    outgoing = write('what/is/outgoing.md', '![[what/is/renamed.md]]\n![[local:what/is/outgoing.md]]\n')
+    inode = outgoing.stat().st_ino
+    run('mv', 'local:what/is/outgoing.md', 'other:what/is/moved.md', '--expect', digest(outgoing))
+    moved = other / 'what/is/moved.md'
+    assert moved.stat().st_ino == inode
+    assert '![[home-tree:what/is/renamed.md]]' in moved.read_text()
+    assert '![[what/is/moved.md]]' in moved.read_text()
+    rendered = read('other:what/is/moved.md')['rendered']
+    assert 'CHILD ANSWER.' in rendered and 'Circular inline reference stopped.' in rendered
+    assert 'CHILD ANSWER.' in json.loads(run('open', '--json', 'local:what/is/moved.md', cwd=other.parent).stdout)['rendered']
+
+    unregistered = base / 'unregistered/.knowledge'
+    unregistered.mkdir(parents=True)
+    unregistered_leaf = write('what/is/unregistered.md', '![[what/is/target.md]]\n', unregistered)
+    write('what/is/target.md', 'Target.\n', unregistered)
+    result = run('mv', 'local:what/is/unregistered.md', 'other:what/is/unsafe.md',
+                 '--expect', digest(unregistered_leaf), cwd=unregistered.parent, expected=2)
+    assert 'register' in result.stderr and unregistered_leaf.exists()
+    assert not (other / 'what/is/unsafe.md').exists()
+
+    # Failures detected during preflight and after writes preserve original files.
+    with patch.dict(os.environ, env):
+        previous = Path.cwd()
+        os.chdir(root.parent)
+        try:
+            namespace = runpy.run_path(str(CLI))
+            move = namespace['move_with_inlines']
+            source = write('what/is/fault.md', 'KEEP SOURCE.\n')
+            referrer = write('what/is/fault-referrer.md', '![[what/is/fault.md]]\n')
+            target = root / 'what/is/fault-destination.md'
+            args = argparse.Namespace(expect=digest(source), dry_run=False)
+            inventory = namespace['inline_inventory']()
+            referrer.write_text(referrer.read_text() + 'Concurrent edit.\n')
+            try:
+                move(args, source, target, inventory)
+                raise AssertionError('stale inventory accepted')
+            except namespace['RevisionConflict']:
+                pass
+            assert not target.exists() and 'Concurrent edit.' in referrer.read_text()
+            inventory = namespace['inline_inventory']()
+            before = referrer.read_bytes()
+            unlink = Path.unlink
+            def fail_source_unlink(path, *a, **kw):
+                if path == source:
+                    raise OSError('injected failure')
+                return unlink(path, *a, **kw)
+            with patch.object(Path, 'unlink', fail_source_unlink):
+                try:
+                    move(args, source, target, inventory)
+                    raise AssertionError('fault not raised')
+                except OSError:
+                    pass
+            assert source.exists() and not target.exists() and referrer.read_bytes() == before
+            # Same recovery contract when an EXDEV forces exclusive-copy movement.
+            with patch.object(namespace['os'], 'link', side_effect=OSError(errno.EXDEV, 'cross device')):
+                move(args, source, target, namespace['inline_inventory']())
+            assert not source.exists() and target.exists()
+            assert 'fault-destination.md' in referrer.read_text()
+        finally:
+            os.chdir(previous)
+
+print('inlining checks passed')

@@ -5,6 +5,7 @@ import argparse
 import difflib
 import errno
 import fcntl
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass
 import json
@@ -965,8 +966,12 @@ def write_stdout(text):
         sys.stdout.write("\n")
 
 
-def show_leaf(text, address):
-    write_stdout(lean_leaf(text, address) if LEAN else text)
+def show_leaf(text, address, path=None):
+    if not list(inline_directives(leaf_parts(text)[1])):
+        write_stdout(lean_leaf(text, address) if LEAN else text)
+        return
+    path = resolve_leaf(address) if path is None else path
+    write_stdout(render_leaf(path, text, lean=LEAN)[0])
 
 
 def status_command(args):
@@ -1129,7 +1134,7 @@ def question(arguments):
                 print(f"kt: exact {address}" + ("" if LEAN else "; check relevant proofs before reliance"), file=sys.stderr)
                 data = candidate.read_bytes()
                 print(f"Revision: {revision(data)}", file=sys.stderr)
-                show_leaf(data.decode("utf-8"), address)
+                show_leaf(data.decode("utf-8"), address, candidate)
                 return 0
     # Consume directories word by word. Stop at the first unmatched component.
     walked = []
@@ -1233,11 +1238,153 @@ def resolve_leaf(value, writable=False):
     return path
 
 
-def open_leaf(value):
+INLINE_LINE = re.compile(r"^ {0,3}!\[\[([^\[\]\r\n]+)\]\][ \t]*(?:\r?\n)?$")
+INLINE_START = "<!-- kt:inline begin "
+INLINE_END = "<!-- kt:inline end -->"
+INLINE_MAX_DEPTH = 32
+INLINE_MAX_COUNT = 128
+INLINE_MAX_BYTES = 4 * 1024 * 1024
+
+
+def reject_rendered_inlines(body):
+    if any(line.startswith(INLINE_START) or line == INLINE_END for line in body.splitlines()):
+        raise ValueError("generated inline regions cannot be stored; rewrite the unexpanded source (kt_read raw=true or open --raw)")
+
+
+def inline_owner(path):
+    owner = owning_root(path)
+    if owner:
+        require_root(owner[1], owner[0])
+        return owner
+    # Startup can present an explicitly accessible ancestor without adding a lookup root.
+    candidates = [(label, root) for label, root in ancestor_orientation_roots() if path.is_relative_to(root)]
+    if not candidates:
+        raise AccessRequired("kt: inline leaf is outside accessible roots")
+    return max(candidates, key=lambda pair: len(pair[1].parts))
+
+
+def inline_address(path):
+    label, root = inline_owner(path)
+    return f"{label}:{path.relative_to(root).as_posix()}"
+
+
+def inline_directives(body):
+    """Yield source-line indices and targets, excluding fenced/indented code and comments."""
+    fence = None
+    comment = False
+    for index, line in enumerate(body.splitlines(keepends=True)):
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) >= 4:
+            continue
+        marker = re.match(r"(`{3,}|~{3,})(.*)$", stripped.rstrip("\r\n"))
+        if fence:
+            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+                fence = None
+            continue
+        if comment:
+            if "-->" in line:
+                comment = False
+            continue
+        if "<!--" in line:
+            comment = "-->" not in line.split("<!--", 1)[1]
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        match = INLINE_LINE.fullmatch(line)
+        if match:
+            yield index, match[1].strip()
+
+
+def inline_target(value, owner):
+    """Resolve within the containing root, never fall through to another tree."""
+    _, owner_root = inline_owner(owner)
+    if value.startswith(("local:", "project:")):
+        root, relative = owner_root, value.partition(":")[2]
+    else:
+        qualified = qualified_leaf(value)
+        if qualified:
+            root, relative = qualified
+        elif ":" in value:
+            raise ValueError("unknown inline root")
+        else:
+            root, relative = owner_root, value
+    if (not relative or Path(relative).is_absolute() or any(char in relative for char in ("\\", "#", "|")) or
+            any(part in ("", ".", "..") for part in relative.split("/")) or
+            not relative.endswith(".md")):
+        raise ValueError("inline target must be a root-relative .md leaf address")
+    require_root(root)
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError("inline target escapes its root")
+    inline_owner(path)
+    return path
+
+
+def render_leaf(path, text, lean=True, stack=(), state=None):
+    """Render only at read boundaries. Stored text/revisions always remain unexpanded."""
+    if state is None:
+        state = {"count": 0, "bytes": 0, "inlines": [], "cache": {}}
+    stat = path.stat()
+    identity = (stat.st_dev, stat.st_ino)
+    stack = (*stack, identity)
+    body = leaf_parts(text)[1]
+    lines = body.splitlines(keepends=True)
+    for index, value in inline_directives(body):
+        state["count"] += 1
+        if state["count"] > INLINE_MAX_COUNT or len(stack) > INLINE_MAX_DEPTH:
+            raise ValueError("inline expansion limit exceeded; read the unexpanded source with open --raw")
+        try:
+            target = inline_target(value, path)
+            if target not in state["cache"]:
+                data = target.read_bytes()
+                target_stat = target.stat()
+                state["cache"][target] = (data, (target_stat.st_dev, target_stat.st_ino))
+            data, target_id = state["cache"][target]
+            address = inline_address(target)
+            digest = revision(data)
+            state["inlines"].append({"address": address, "revision": digest})
+            if target_id in stack:
+                inserted = "[Circular inline reference stopped.]\n"
+            else:
+                inserted, _ = render_leaf(target, data.decode("utf-8"), lean=True, stack=stack, state=state)
+            marked = (lines[index].rstrip("\r\n") + "\n" + INLINE_START + address +
+                      " revision=" + digest + " -->\n[Begin inline: " + address + "; revision=" + digest + "]\n" +
+                      inserted.rstrip("\n") + "\n[End inline: " + address + "]\n" + INLINE_END + "\n")
+        except (AccessRequired, OSError, UnicodeError):
+            marked = (lines[index].rstrip("\r\n") + "\n" + INLINE_START + "unavailable -->\n" +
+                      "[Inline unavailable: missing, unreadable or access restricted.]\n" + INLINE_END + "\n")
+        except ValueError as error:
+            if "limit exceeded" in str(error):
+                raise
+            marked = (lines[index].rstrip("\r\n") + "\n" + INLINE_START + "unavailable -->\n" +
+                      "[Inline unavailable: invalid leaf address.]\n" + INLINE_END + "\n")
+        lines[index] = marked
+    expanded = "".join(lines)
+    state["bytes"] += len(expanded.encode("utf-8"))
+    if state["count"] and state["bytes"] > INLINE_MAX_BYTES:
+        raise ValueError("inline expansion limit exceeded; read the unexpanded source with open --raw")
+    shown = lean_leaf(text, inline_address(path)) if lean else text
+    # Preserve the exact original metadata/notice prefix when replacing the answer body.
+    original_body = body.lstrip("\n") if lean else body
+    prefix = shown[:-len(original_body)] if original_body else shown
+    return prefix + (expanded.lstrip("\n") if lean else expanded), state["inlines"]
+
+
+def open_leaf(value, raw=False, json_output=False):
     path = resolve_leaf(value)
     data = path.read_bytes()
+    text = data.decode("utf-8")
+    if json_output:
+        rendered, inlines = (lean_leaf(text, leaf_address(path)), []) if raw else render_leaf(path, text)
+        print(json.dumps({"address": leaf_address(path), "stored": text, "source": leaf_parts(text)[1],
+                          "rendered": rendered, "revision": revision(data), "inlines": inlines}))
+        return 0
     print(f"Revision: {revision(data)}", file=sys.stderr)
-    show_leaf(data.decode("utf-8"), leaf_address(path))
+    if raw:
+        write_stdout(lean_leaf(text, leaf_address(path)) if LEAN else text)
+    else:
+        show_leaf(text, leaf_address(path), path)
     return 0
 
 
@@ -1377,6 +1524,7 @@ def rewrite_leaf(args):
     if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
         raise ValueError("revision must be the SHA-256 hash supplied by a leaf read")
     replacement = args.contents
+    reject_rendered_inlines(replacement)
     if not replacement.strip() or "\x00" in replacement or len(replacement.encode()) > 1048576:
         raise ValueError("answer body must be nonempty UTF-8 text without NUL, at most 1 MiB")
     if re.match(r"\A\s*---\s*\n", replacement):
@@ -1460,11 +1608,198 @@ def leaf_address(path):
     return f"{name}:{path.relative_to(root)}"
 
 
+def inline_inventory():
+    """Snapshot only readable roots; never widen permissions to find referrers."""
+    context = LookupContext()
+    snapshots = {}
+    for _, root in context.access.allowed_roots():
+        for path in leaves(root, context.access):
+            path = path.resolve()
+            if path not in snapshots:
+                snapshots[path] = read_leaf_snapshot(path)
+    return snapshots
+
+
+def incoming_inlines(targets, inventory, excluding=()):
+    references = []
+    for owner, snapshot in inventory.items():
+        if owner in excluding:
+            continue
+        for _, value in inline_directives(leaf_parts(snapshot.data.decode("utf-8"))[1]):
+            try:
+                target = inline_target(value, owner)
+            except (ValueError, OSError):
+                continue
+            if target in targets:
+                references.append(owner)
+                break
+    return references
+
+
+def protect_inline_removal(targets, excluding=()):
+    references = incoming_inlines(set(targets), inline_inventory(), excluding)
+    if references:
+        raise ValueError("incoming inline references must be repaired before removal/coalescing: " +
+                         ", ".join(leaf_address(path) for path in references))
+
+
+def persistent_inline_address(target, owner):
+    """A stored cross-root reference must not depend on the invoking directory's local alias."""
+    _, target_root = require_leaf_root(target)
+    _, owner_root = require_leaf_root(owner)
+    relative = target.relative_to(target_root).as_posix()
+    if target_root == owner_root:
+        return relative
+    if target_root == global_knowledge_root():
+        return "global:" + relative
+    names = [name for name, root in root_aliases().items()
+             if root == target_root and name not in ("local", "project") and not Path(name).is_absolute()]
+    if not names and not any(configured_root(name, spec) == target_root
+                             for name, spec in access_config()["roots"].items()):
+        raise ValueError("register the referenced source root before a cross-root inline move; no files changed")
+    qualifier = sorted(names)[0] if names else str(target_root)
+    return qualifier + ":" + relative
+
+
+def move_with_inlines(args, path, destination, inventory):
+    """Preflight all referrers; preserve source until target and repairs are durable."""
+    snapshot = inventory.get(path) or read_leaf_snapshot(path)
+    inventory = {**inventory, path: snapshot}
+    if snapshot.digest != args.expect.lower():
+        raise RevisionConflict("kt: revision mismatch; reread before moving")
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("destination already exists; no files changed")
+    updates = {}
+    for owner, saved in inventory.items():
+        original = saved.data.decode("utf-8")
+        body = leaf_parts(original)[1]
+        lines = body.splitlines(keepends=True)
+        new_owner = destination if owner == path else owner
+        for index, value in inline_directives(body):
+            try:
+                target = inline_target(value, owner)
+            except (ValueError, OSError):
+                continue
+            if target == path:
+                target = destination
+            elif owner != path or require_leaf_root(path)[1] == require_leaf_root(destination)[1]:
+                continue
+            ending = "\r\n" if lines[index].endswith("\r\n") else "\n" if lines[index].endswith("\n") else ""
+            indent = lines[index][:len(lines[index]) - len(lines[index].lstrip(" "))]
+            lines[index] = indent + "![[" + persistent_inline_address(target, new_owner) + "]]" + ending
+        changed = "".join(lines)
+        if changed != body:
+            if metadata_errors(original):
+                raise ValueError("cannot repair inline references in malformed leaf: " + leaf_address(owner))
+            # Mechanical address repair preserves lifecycle and coverage metadata.
+            updates[owner] = revised_leaf(changed, original, argparse.Namespace()).encode("utf-8")
+    if args.dry_run:
+        print(f"Would move {leaf_address(path)} -> {leaf_address(destination)}")
+        for owner in sorted(updates):
+            print(f"Would repair inline references in {leaf_address(owner)}")
+        return 0
+    # Lock the scanned inventory in stable order, once per inode (hardlinks share locks).
+    with ExitStack() as locks:
+        streams = {}
+        identities = {}
+        writable_inodes = {(inventory[owner].device, inventory[owner].inode)
+                           for owner in {*updates, path}}
+        for owner in sorted(inventory):
+            saved = inventory[owner]
+            identity = (saved.device, saved.inode)
+            if identity not in identities:
+                stream = locks.enter_context(owner.open("r+b" if identity in writable_inodes else "rb"))
+                try:
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise RevisionConflict("kt: leaf is busy; no files changed; retry move")
+                identities[identity] = stream
+            streams[owner] = identities[identity]
+            check_leaf_snapshot(owner, saved, streams[owner], message="kt: leaf changed during inline preflight; no files changed")
+        # Hardlink aliases must agree on the repaired bytes before modifying their shared inode.
+        inode_updates = {}
+        for owner, data in updates.items():
+            saved = inventory[owner]
+            key = (saved.device, saved.inode)
+            if key in inode_updates and inode_updates[key] != data:
+                raise ValueError("inline repairs conflict across hardlink aliases; no files changed")
+            inode_updates[key] = data
+        for owner, saved in inventory.items():
+            key = (saved.device, saved.inode)
+            if key in inode_updates and owner not in updates and owner != path:
+                raise ValueError("inline repair would alter an unrelated hardlink alias; no files changed")
+        check_leaf_snapshot(path, snapshot, streams[path])
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        created = False
+        linked = False
+        written = []
+        try:
+            data = updates.get(path, snapshot.data)
+            # Create the destination exclusively; same-filesystem links preserve inode identity.
+            # Source removal is always the final mutation.
+            try:
+                os.link(path, destination, follow_symlinks=False)
+                created = linked = True
+            except OSError as error:
+                if error.errno != errno.EXDEV:
+                    raise
+            if not created:
+                with destination.open("xb") as output:
+                    created = True
+                    output.write(data)
+                    output.flush()
+                    os.fsync(output.fileno())
+                shutil.copystat(path, destination, follow_symlinks=False)
+            written_inodes = set()
+            for owner, data in updates.items():
+                if owner == path and not linked:
+                    continue
+                saved = inventory[owner]
+                identity = (saved.device, saved.inode)
+                if identity in written_inodes:
+                    continue
+                stream = streams[owner]
+                check_leaf_snapshot(owner, saved, stream)
+                written.append(owner)
+                written_inodes.add(identity)
+                stream.seek(0)
+                stream.write(data)
+                stream.truncate()
+                stream.flush()
+                os.fsync(stream.fileno())
+            expected = revision(updates[path]) if linked and path in updates else snapshot.digest
+            check_leaf_snapshot(path, snapshot, streams[path], expected_revision=expected)
+            path.unlink()
+        except Exception:
+            # Do not erase independent non-locking edits while recovering.
+            for owner in reversed(written):
+                stream = streams[owner]
+                stream.seek(0)
+                current = stream.read()
+                if current == updates[owner]:
+                    stream.seek(0)
+                    stream.write(inventory[owner].data)
+                    stream.truncate()
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            if created and destination.exists() and destination.read_bytes() in (updates.get(path, snapshot.data), snapshot.data):
+                destination.unlink()
+            raise
+    return 0
+
+
 def relocate_leaf(args):
     path = resolve_leaf(args.path, writable=True)
     if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect):
         raise ValueError("--expect must be a SHA-256 revision from a full leaf read")
     destination = destination_leaf(args.destination) if args.command == "mv" else None
+    if destination is None:
+        protect_inline_removal({path}, excluding={path})
+    elif destination != path:
+        inventory = inline_inventory()
+        outgoing = list(inline_directives(leaf_parts(path.read_text())[1]))
+        if outgoing or incoming_inlines({path}, inventory):
+            return move_with_inlines(args, path, destination, inventory)
     with path.open("rb") as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
         snapshot = snapshot_from_stream(stream)
@@ -1502,6 +1837,9 @@ def relocate_leaf(args):
 def combine_leaves(args):
     destination = destination_leaf(args.output)
     sources = [resolve_leaf(value, writable=True) for value in args.paths]
+    protect_inline_removal(set(sources) - {destination})
+    if any(list(inline_directives(leaf_parts(source.read_text())[1])) for source in sources):
+        raise ValueError("resolve inline directives before coalescing; source-relative meaning must be preserved")
     bodies = []
     inherited = "green"
     snapshots = {}
@@ -1606,6 +1944,7 @@ def add_leaf(args):
         answer = sys.stdin.read()
     else:
         answer = args.answer
+    reject_rendered_inlines(answer)
     if not answer.strip():
         raise ValueError("answer must not be empty")
     if re.match(r"\A\s*---\s*\n", answer):
@@ -2222,7 +2561,7 @@ def prove(arguments):
 # CLI argument schema and command dispatch.
 
 def open_command(args):
-    return open_leaf(args.path)
+    return open_leaf(args.path, raw=args.raw, json_output=args.json)
 
 
 def print_info(args):
@@ -2234,7 +2573,7 @@ def print_info(args):
     procedure = resolve_leaf("global:how/to/use/knowledgetrees.md")
     print("=== global:how/to/use/knowledgetrees.md ===")
     contents = procedure.read_text()
-    show_leaf(contents, "global:how/to/use/knowledgetrees.md")
+    show_leaf(contents, "global:how/to/use/knowledgetrees.md", procedure)
     orientations = ancestor_orientation_roots()
     printed = False
     for label, orientation_root in orientations:
@@ -2244,7 +2583,7 @@ def print_info(args):
             continue
         address = f"{label}:where/am/i.md"
         print(f"=== {address} ===")
-        show_leaf(orientation.read_text(), address)
+        show_leaf(orientation.read_text(), address, orientation)
         printed = True
     if not printed:
         reason = ("local knowledge root has no where/am/i.md (add one to orient this project)" if has_root
@@ -2257,7 +2596,7 @@ def print_info(args):
         else:
             print("=== global:where/am/i.md ===")
             contents = orientation.read_text()
-            show_leaf(contents, "global:where/am/i.md")
+            show_leaf(contents, "global:where/am/i.md", orientation)
     print("=== kt dict ===")
     dictionary(argparse.Namespace(roots=[]))
     if args.no_prove:
@@ -2344,8 +2683,10 @@ def command_parser():
     search.add_argument("terms", nargs="+", help="words or a quoted question")
     search.add_argument("--limit", type=int, default=10)
     search.add_argument("--min-coverage", type=float, default=0.6)
-    opening = commands.add_parser("open", help="print a leaf verbatim, including metadata")
+    opening = commands.add_parser("open", help="read a leaf with marked inline expansions; --raw preserves source")
     opening.set_defaults(handler=open_command)
+    opening.add_argument("--raw", action="store_true", help="read stored source without expanding inline references")
+    opening.add_argument("--json", action="store_true", help="return source, rendered answer, revision and inline dependencies")
     opening.add_argument("path", help="local:path, global:path, ROOT:path (registered root), or absolute .md path; project: aliases local:")
     vocabulary = commands.add_parser("dict", help="print useful final-two leaf-path segments from accessible roots")
     vocabulary.set_defaults(handler=dictionary)

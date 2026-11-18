@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-14T16:29:26+11:00"
+revised_at: "2026-11-18T15:27:48+11:00"
 name: "knowledgetrees-maintenance"
 description: "Use for proof checks, root setup, stale knowledge, and task completion; bring affected trees to the current frontier and keep the plan to remaining steps."
 ---
@@ -153,7 +153,7 @@ before adding an answer or creating a proof. Hook behavior is explained in
 `how/to/use/knowledgetree/hooks.md`: a turn-end hook asks for a maintenance pass with
 this procedure, at most once per five minutes per session, unless the turn already
 maintained the tree. That reminder does not replace agent
-judgment. Run `kt_audit` on affected roots. It skips core kt operating-instruction paths (listed in `how/to/use/kt.md`) in every root; status and proofs still inspect those leaves. For other leaves: bodies over 1,000 words are suspect and
+judgment. Run `kt_audit` on affected roots; inspections use stored source without following inlines. It skips core kt operating-instruction paths (listed in `how/to/use/kt.md`) in every root; status and proofs still inspect those leaves. For other leaves: bodies over 1,000 words are suspect and
 bodies containing six or more date-shaped strings are quite-suspect. These are inspection signals only; they never
 change lifecycle status or justify a mechanical rewrite. Dates are expected in some
 current operational answers, including machine state, schedules, queues, event records,
@@ -212,9 +212,9 @@ that state before retrying so content is not duplicated. Source bodies, includin
 source keeps the destination brown; timeless proof markers remain unchanged, while
 manual check time is reset for review.
 
-Move refuses an existing destination and preserves bytes. Same-filesystem moves
+Move refuses existing destinations, repairs accessible incoming inlines, and preserves outgoing meaning across roots. Remove refuses incoming inlines; combine additionally refuses active source directives. See `how/to/inline/knowledge/leaves.md`. Same-filesystem moves
 preserve hardlink identity; cross-filesystem moves copy exclusively before removing
 the source. Removing a name leaves other hardlinks intact. No command prunes empty
-canonical branches or updates links automatically. Review leaf paths, links,
+canonical branches; ordinary links need manual review. Review leaf paths, links,
 orientation, spine leaves, and affected proofs after maintenance.
 All operations enforce source/destination access and force-private boundaries.

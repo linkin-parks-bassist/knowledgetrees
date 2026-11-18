@@ -1,11 +1,11 @@
 ---
 status: green
-revised_at: "2026-11-14T16:29:15+11:00"
+revised_at: "2026-11-18T15:27:09+11:00"
 ---
 
 `kt_rewrite` is the only editing method. First read the complete leaf with `kt_read` or an exact
 `kt_lookup`; there are no partial reads in MCP or kt. The read returns the answer plus a final `Revision:` SHA-256
-line and no other metadata. Pass that hash and the complete replacement answer to `kt_rewrite`. A stale hash fails
+line. Inline reads also expose unexpanded structured `source`; rewrite that source, preserving `![[address]]` directives. `kt_read(raw=true)` and `kt open --raw` skip expansion. Generated regions are rejected; revisions, renewal and undo concern stored source. See `how/to/inline/knowledge/leaves.md`. Pass that hash and the complete replacement answer to `kt_rewrite`. A stale hash fails
 under the CLI's locked revision check. There is no partial edit: every change rewrites the whole answer, so its full contents are reconsidered each time. Keep leaves short enough to rewrite whole.
 `kt_undo` reverses the latest rewrite while the answer remains unchanged.
 Every full shell leaf read supplies `Revision: HASH` on stderr for the stored

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-09-24T09:32:02+10:00"
+revised_at: "2026-11-18T15:27:10+11:00"
 name: "knowledgetrees-lookup"
 description: "Use for new questions and failed probes: query kt first, read checked answers, determine whether missed leaves exist, and reconcile the frontier before continuing."
 ---
@@ -35,7 +35,7 @@ architecture answer; smallness and source visibility are not exemptions.
    Exit 0 means retrieval met a heuristic, not semantic adequacy or verification.
 2. Read likely matches with `kt_read local:PATH` or `kt_read global:PATH` (shell: `kt open`).
    Prefer project answers for project questions and global answers for host tooling.
-   Results and orientation previews are not substitutes for the full answer.
+   Results and orientation previews are not substitutes for the full answer. Standalone `![[address]]` directives render marked inlines; use structured `source` or `raw=true` for editing. Imported notices concern their source; inspections never follow inlines. See `how/to/inline/knowledge/leaves.md`.
 3. Check the notice (a leaf with none is green), proof markers, and evidence in the answer; tool output omits
    metadata.
    Freshness depends on volatility and evidence, not timestamp recency alone. Read

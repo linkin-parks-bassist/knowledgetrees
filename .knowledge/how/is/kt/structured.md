@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T10:09:51+11:00"
+revised_at: "2026-11-18T15:27:48+11:00"
 ---
 
 The implementation has one semantic spine: the self-contained standard-library `tools/kt` CLI owns root discovery, access policy, leaf representation, lifecycle, revision locking, structural audit, and proof evaluation. Harness adapters translate their protocols into that spine; they do not reimplement knowledge semantics.
@@ -16,6 +16,8 @@ The implementation has one semantic spine: the self-contained standard-library `
 `kt add` alone creates leaves; `capture` is absent. `kt rewrite` recomputes the complete body with explicit expiry/verifiability controls.
 
 Growth enforcement lives in `rewrite_growth_guard`, called under the existing leaf lock after revision/input validation and before an actual body write. It applies one rejection above 500 words, two above 1,000 and three above 2,000, accepts short or shorter replacements immediately, and allows remaining legitimate growth after bounded reconsideration. Its private SQLite counters live outside knowledge payloads and are keyed by device/inode plus committed revision; hardlinks share counts. Dry runs and metadata-only/no-op writes do not consume attempts. Audit remains independently read-only; a bounce is neither a lifecycle downgrade nor a diagnosis of poisoning.
+
+`inline_directives` parses standalone `![[address]]` outside code/comments. `render_leaf` expands only read presentations with provenance, access checks, inode recursion tracking and bounded output. `open --raw` and JSON `source` preserve editable bodies; snapshots and inspections use source. `move_with_inlines` locks the readable inventory, repairs incoming directives and rebases outgoing ones before removing the source. Removal/coalescing guard referenced targets; ordinary links stay unchanged. The public `how/to/inline/knowledge/leaves.md` owns syntax and limits.
 
 ## MCP adapter
 

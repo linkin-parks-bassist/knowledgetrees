@@ -150,9 +150,25 @@ content. Four MCP prompts—`frontier_review`, `garden`, `verify_leaf`, and
 `revoke_access`—appear as slash commands where supported.
 
 A whole-leaf MCP read returns the complete answer and `Revision: HASH`, hiding
-front matter and timestamps. Only yellow or brown leaves carry a leading notice.
+front matter and timestamps. Yellow or brown owners and imports carry notices.
 There are no partial reads, ranges, paging, or truncation. Search excerpts select
 candidates; they are not reads and supply no rewrite hash.
+
+A standalone inline directive inserts another leaf when read:
+
+```markdown
+![[how/to/check/knowledgetree/proofs.md]]
+```
+
+Inserts have visible source/revision boundaries and circular-reference protection.
+Ordinary Markdown links and `[[address]]` references stay unexpanded. Tool reads
+also return structured `source` for editing; `kt_read(raw=true)` or `kt open --raw`
+skips expansion. The owner's revision hashes stored bytes. Checks, proofs, audits,
+growth and search inspect stored source without following references.
+
+Moves repair incoming inlines in accessible roots and preserve outgoing meaning.
+Remove and combine guard against dangling inline targets. Inaccessible referrers
+need separate repair. See [syntax and move guarantees](example/how/to/inline/knowledge/leaves.md).
 
 Growing an answer beyond 500 body words triggers one rejected write asking for
 whole-leaf reconsideration, two when the larger current/proposed body exceeds

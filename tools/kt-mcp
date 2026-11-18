@@ -29,7 +29,9 @@ INSTRUCTIONS = (
     "Knowledge trees: these tools are the way in. Use them instead of the kt shell command or cat/grep/find on "
     ".knowledge files; the shell is only a fallback when these tools are unavailable. Look up before you search "
     "elsewhere (kt_lookup with how to/where is/what is/..., kt_find, kt_grep for exact text). A leaf is read whole "
-    "and comes back as its answer plus Revision hash, with no other metadata; a notice leads it only when it is yellow or brown. A yellow leaf is "
+    "and comes back with its stored Revision hash. Standalone ![[address]] directives expand in marked inline regions; "
+    "use structured source or kt_read raw=true when rewriting, preserving directives and excluding generated regions. "
+    "Checks, proofs and audits never expand references. A notice leads yellow or brown leaves. A yellow leaf is "
     "unverified: check its claims against current evidence, then call kt_renew to confirm the whole leaf is accurate "
     "(your attestation, so renew only what you verified) or repair it. Brown is a priority-one incident, including "
     "at startup with no user task: first report the affected leaf prominently, stop unrelated work, diagnose why "
@@ -93,9 +95,11 @@ TOOLS = [
     tool("kt_read", "Read a leaf",
          "Read a whole leaf's answer (instead of cat or `kt open`). There are no partial reads, ranges, paging, or "
          "truncation. A notice leads it only when it is yellow or brown. "
-         "The final Revision line is the SHA-256 hash required by kt_rewrite; no other metadata is shown. Reading also "
+         "Standalone ![[address]] directives expand in marked regions with cycle protection. Structured source is the "
+         "unexpanded editable answer; rewrite that source and preserve directives, never generated regions. raw=true skips expansion. "
+         "The final Revision line hashes stored source and is required by kt_rewrite. Reading also "
          "entitles you to kt_renew it.",
-         {"address": ADDRESS}, ["address"], read_only=True),
+         {"address": ADDRESS, "raw": BOOL}, ["address"], read_only=True),
     tool("kt_rewrite", "Rewrite a leaf",
          "Rewrite the whole answer with its Revision; preserve valid knowledge. "
          "Split concerns with different questions, owners, or review lifecycles; trimming cannot repair mixed scope. "
@@ -133,13 +137,13 @@ TOOLS = [
          ["question", "answer"]),
     tool("kt_rm", "Remove a leaf",
          "Remove one leaf, citing the Revision hash printed by its whole read. The CLI rejects a stale hash. "
-         "Use dry_run to preview; this does not prune parent directories.",
+         "Incoming inline references in accessible roots block removal. Use dry_run to preview; this does not prune parent directories.",
          {"address": ADDRESS,
           "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Revision hash from a whole-leaf read or successful rewrite"},
           "dry_run": DRY_RUN}, ["address", "revision"], destructive=True),
     tool("kt_mv", "Move a leaf",
          "Move one leaf to a new root-qualified address, citing the source Revision hash from a whole read. The CLI "
-         "rejects stale hashes and existing destinations. Use dry_run to preview.",
+         "rejects stale hashes and existing destinations, retargets incoming inlines in accessible roots, and preserves outgoing inline meaning. Use dry_run to preview repairs.",
          {"source": {**ADDRESS, "description": "Source root-qualified leaf address"},
           "destination": {**ADDRESS, "description": "Destination root-qualified leaf address"},
           "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Source Revision hash from a whole-leaf read"},
@@ -147,7 +151,7 @@ TOOLS = [
     tool("kt_combine", "Combine leaves",
          "Coalesce ordered source leaves into one destination and remove the other source names. Every source must "
          "include the Revision hash from a whole read. If an existing destination is not one of the sources, read it "
-         "and provide destination_revision. Use dry_run to preview.",
+         "and provide destination_revision. Active source inlines or incoming inlines to removed sources block coalescing. Use dry_run to preview.",
          {"sources": {"type": "array", "minItems": 1, "maxItems": 100,
                       "items": {"type": "object", "additionalProperties": False,
                                 "required": ["address", "revision"],
@@ -297,13 +301,11 @@ def report(completed, label):
 
 
 def read_leaf(address):
-    completed = run_kt("open", address)
+    completed = run_kt("open", "--raw", "--json", address)
     if completed.returncode:
         raise ToolError((completed.stderr or completed.stdout).strip() or f"kt open failed ({completed.returncode})")
-    found = re.search(r"^Revision: ([a-f0-9]{64})$", completed.stderr, re.M)
-    if not found:
-        raise ToolError("kt open did not report a revision")
-    return completed.stdout, found.group(1)
+    result = json.loads(completed.stdout)
+    return result["stored"], result["revision"]
 
 
 def leaf_key(address):
@@ -424,9 +426,8 @@ def tool_lookup(arguments):
     completed = run_kt("--lean", *words(arguments, "question"))
     exact = re.search(r"^kt: exact (\S+)$", completed.stderr, re.M)
     if completed.returncode == 0 and exact:
-        text, revision = read_leaf(exact[1])
-        note_read(exact[1], body_of(text))
-        return f"[{exact[1]}]\n{completed.stdout.rstrip()}\n\nRevision: {revision}\n"
+        text, structured = tool_read({"address": exact[1]})
+        return f"[{exact[1]}]\n{text}", structured
     return report(completed, "kt lookup")
 
 
@@ -480,9 +481,15 @@ def tool_grep(arguments):
 
 def tool_read(arguments):
     address = text_arg(arguments, "address")
-    text, revision = read_leaf(address)
-    note_read(address, body_of(text))
-    return kt_namespace()["lean_leaf"](text, address).rstrip("\n") + f"\n\nRevision: {revision}\n"
+    raw = arguments.get("raw") is True
+    completed = run_kt("open", "--json", *(["--raw"] if raw else []), address)
+    if completed.returncode:
+        raise ToolError((completed.stderr or completed.stdout).strip() or "kt open failed")
+    result = json.loads(completed.stdout)
+    result.pop("stored", None)  # MCP hides lifecycle metadata while retaining exact source bytes.
+    note_read(address, result["source"])
+    note_read(result["address"], result["source"])
+    return result["rendered"].rstrip("\n") + f"\n\nRevision: {result['revision']}\n", result
 
 
 def tool_rewrite(arguments):
