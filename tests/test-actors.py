@@ -73,7 +73,7 @@ def main():
                     server.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': ident, 'method': method, 'params': params})+'\n'); server.stdin.flush()
                     return json.loads(server.stdout.readline())
                 rpc(1, 'initialize', {'clientInfo': {'name': 'coin', 'version': '1'}, 'capabilities': {}})
-                result = rpc(2, 'tools/call', {'name': 'kt_read', 'arguments': {'address': 'vault:answer.md'}})
+                result = rpc(2, 'tools/call', {'name': 'read', 'arguments': {'address': 'vault:answer.md'}})
                 server.stdin.close(); server.wait(timeout=10)
                 return json.dumps(result)
         assert 'Actor fixture knowledge' in mcp('coin')

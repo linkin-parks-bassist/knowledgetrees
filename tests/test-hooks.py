@@ -21,7 +21,7 @@ def main():
     assert "knowledgetrees-maintenance skill" in handler_api["MAINTAIN"]
     assert "frontier of relevant knowledge" in handler_api["MAINTAIN"]
     assert "old body is material to reconsider" in handler_api["MAINTAIN"]
-    assert "kt_audit" in handler_api["MAINTAIN"]
+    assert "knowledgetrees.audit" in handler_api["MAINTAIN"]
     assert "schedules" in handler_api["MAINTAIN"]
     assert "what/is/the/plan.md" in handler_api["MAINTAIN"]
     handle = handler_api["handle"]
@@ -54,7 +54,7 @@ def main():
                     assert "Canonical procedure fixture." in context
                     assert "Project orientation fixture." in context
                     assert "proof check required" not in context
-                    assert "kt_prove" not in context
+                    assert "knowledgetrees.prove" not in context
                     assert "Proofs: " not in context
                     assert not proof_marker.exists(), "startup hooks must never execute project proofs"
             # Claude Code drops hook context past ~10,000 characters, so oversized `kt info` output is
@@ -62,7 +62,7 @@ def main():
             with patch.dict(os.environ, {"KT_HOOK_CONTEXT_LIMIT": "200"}):
                 big, _ = handle("claude", "start", {"source": "startup", "cwd": str(project)})
                 text = big["hookSpecificOutput"]["additionalContext"]
-                assert "Call the kt_info tool" in text and "Canonical procedure fixture." not in text
+                assert "Call the knowledgetrees.info tool" in text and "Canonical procedure fixture." not in text
                 assert len(text) < 700
                 whole, _ = handle("codex", "start", {"source": "startup", "cwd": str(project)})
                 assert "Canonical procedure fixture." in whole["hookSpecificOutput"]["additionalContext"]
@@ -74,7 +74,7 @@ def main():
             assert "kt info failed" not in context and "Canonical procedure fixture." in context
             assert "no accessible ancestor .knowledge orientation" in context
             assert "proof check required" not in context
-            assert "kt_prove" not in context
+            assert "knowledgetrees.prove" not in context
             assert "Proofs: " not in context
             # A genuinely unusable `kt info` run (no global procedure) is still reported, not hidden.
             (global_root / "how/to/use/knowledgetrees.md").unlink()
@@ -120,7 +120,7 @@ def main():
             assert event("prompt", prompt="ordinary task") == {}
             response = event("after", tool_use_id="failed-shell", tool_response={"exit_code": 4})
             message = response.get("additionalContext", response.get("hookSpecificOutput", {}).get("additionalContext"))
-            assert "check kt" in message and "kt_add" in message
+            assert "check kt" in message and "knowledgetrees.add" in message
             assert event("after", tool_use_id="failed-shell", tool_response={"exit_code": 4}) == {}
             errors = run(harness, "failed", {"sessionID": "error-session", "callID": "error-one"},
                          expected=2 if harness == "copilot" else 0)
@@ -159,16 +159,16 @@ def main():
 
         def claude_turn(*names):
             entries = [{"type": "user", "message": {"role": "user", "content": "earlier task"}},
-                       {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__knowledgetrees__kt_add", "input": {}}]}},
+                       {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__knowledgetrees__add", "input": {}}]}},
                        {"type": "user", "message": {"role": "user", "content": "current task"}}]
             for name in names:
                 entries.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": {"command": "kt rewrite local:x.md HASH body" if name == "Bash" else ""}}]}})
                 entries.append({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}})
             transcript.write_text("\n".join(map(json.dumps, entries)) + "\n")
             return run("claude", "stop", {"session_id": "claude-transcript", "stop_hook_active": False, "transcript_path": str(transcript)})
-        assert claude_turn("Edit", "mcp__knowledgetrees__kt_rewrite") == {}
+        assert claude_turn("Edit", "mcp__knowledgetrees__rewrite") == {}
         assert claude_turn("Edit", "Bash", "Read") == {}, "shell kt writes count and reads do not undo them"
-        assert reminded(claude_turn("mcp__knowledgetrees__kt_rewrite", "Write")), "code edits after the tree write"
+        assert reminded(claude_turn("mcp__knowledgetrees__rewrite", "Write")), "code edits after the tree write"
         assert reminded(claude_turn()), "direction-only turns still get a reminder"
         assert reminded(run("claude", "stop", {"session_id": "claude-transcript", "stop_hook_active": False,
                                                "transcript_path": str(Path(temporary) / "missing.jsonl")}))
@@ -178,10 +178,10 @@ def main():
             entries += [{"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": text}} for text in inputs]
             transcript.write_text("\n".join(map(json.dumps, entries)) + "\n")
             return run("codex", "stop", {"session_id": "codex-transcript", "stop_hook_active": False, "transcript_path": str(transcript)})
-        assert codex_turn("*** Begin Patch", '{"method":"tools/call","params":{"name":"kt_rewrite"}}') == {}
-        assert reminded(codex_turn('{"name":"kt_rewrite"}', "apply_patch <<EOF"))
+        assert codex_turn("*** Begin Patch", '{"method":"tools/call","params":{"name":"mcp__knowledgetrees__rewrite"}}') == {}
+        assert reminded(codex_turn('{"name":"mcp__knowledgetrees__rewrite"}', "apply_patch <<EOF"))
         assert reminded(codex_turn("ls kt_rewriter_notes")), "only exact kt tool names count"
-        assert run("opencode", "stop", {"sessionID": "oc-tools", "tools": [{"name": "edit"}, {"name": "knowledgetrees_kt_rewrite"}]}) == {}
+        assert run("opencode", "stop", {"sessionID": "oc-tools", "tools": [{"name": "edit"}, {"name": "knowledgetrees_rewrite"}]}) == {}
         del env["KT_HOOK_MAINTENANCE_INTERVAL"]
         assert run("codex", "after", {"session_id": "silent", "tool_response": ""}) == {}
         assert run("codex", "after", {}) == {}, "missing ids fail open, never mix sessions"

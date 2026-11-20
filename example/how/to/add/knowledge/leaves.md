@@ -1,13 +1,13 @@
 ---
 status: green
-revised_at: "2026-11-18T15:42:12+11:00"
+revised_at: "2026-11-21T01:03:38+11:00"
 name: "knowledgetrees-reconcile"
 description: "Use after kt misses or reusable discoveries: bring scoped knowledge to its current frontier before continuing; include truthful provenance and eligible proofs."
 ---
 
 Bring the tree to an established reusable answer before the next unrelated tool call
 or completion; necessary verification and reconciliation calls are part of resolving it.
-Use `kt_find` and `kt_read` (shell: `kt find`, `kt open`) to check for an existing owner before writing.
+Use `knowledgetrees.find` and `knowledgetrees.read` (shell: `kt find`, `kt open`) to check for an existing owner before writing.
 Prefer a question-prefix query when the answer category is known: `where is`
 for locations, `how to` for procedures, `when to` for triggers, `what is` for
 definitions/state, and `why does` or `why is` for rationale. Place the full
@@ -42,11 +42,11 @@ Put host/personal tooling in `~/.knowledge` and project/subsystem facts in the
 nearest applicable local root. Never promote professional, customer, partner, or
 restricted material into the global tree; sanitize anything intended for publication.
 Keep an existing owner in context before editing. Full reads return the complete
-answer and its revision hash; there are no partial reads. Use `kt_rewrite` as the
+answer and its revision hash; there are no partial reads. Use `knowledgetrees.rewrite` as the
 standard editing method with that hash. There is no partial edit: every change rewrites the whole answer, so its full contents are reconsidered each time. Keep leaves short enough to rewrite whole.
 Re-derive the current answer, carry forward only what remains true and relevant, and reread/merge if the leaf changed.
-Use `kt_read` (shell: `kt open ROOT:PATH`) for that read and `kt_prove` (shell: `kt prove --root ROOT TOKEN`) after
-changing eligible proofs. Create a new leaf in one call with `kt_add`; the shell equivalent is:
+Use `knowledgetrees.read` (shell: `kt open ROOT:PATH`) for that read and `knowledgetrees.prove` (shell: `kt prove --root ROOT TOKEN`) after
+changing eligible proofs. Create a new leaf in one call with `knowledgetrees.add`; the shell equivalent is:
 
 ```sh
 kt add "how to prepare the demo" "Run the project's documented demo command."
@@ -93,7 +93,7 @@ decision; Git owns chronology.
 Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links or inline composition where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
 
 A new leaf gets `status: green` and `revised_at` automatically. `kt prove` records
-the evaluated status and only lowers it; `kt_renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` after manual review and is the way back up. Put substantive evidence and origin in the
+the evaluated status and only lowers it; `knowledgetrees.renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` after manual review and is the way back up. Put substantive evidence and origin in the
 answer body when they help establish the claim; the path supplies scope and a full
 read supplies the revision hash. See `what/is/knowledge/leaf/metadata.md`.
 Manual `checked_at` requires independent review of everything in the leaf.
@@ -147,7 +147,7 @@ The verifier cannot decide semantic eligibility, faithful coverage, or whether a
 prose is proved; the agent remains responsible. Read maintenance before repairing
 a falsified leaf.
 
-For an existing owner, use `kt_rewrite` (shell: kt rewrite ADDRESS HASH BODY) as
+For an existing owner, use `knowledgetrees.rewrite` (shell: kt rewrite ADDRESS HASH BODY) as
 described in
 `how/to/rewrite/a/knowledge/leaf.md`; creation still refuses overwriting existing leaves.
 

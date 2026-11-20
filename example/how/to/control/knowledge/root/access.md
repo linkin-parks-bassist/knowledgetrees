@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-10-12T21:50:19+11:00"
+revised_at: "2026-11-21T01:03:37+11:00"
 ---
 
 Root discovery uses only the exact current-directory tree, the known global
@@ -20,7 +20,7 @@ Output and default add scope use `local` for the exact cwd/.knowledge (or cwd
 itself when named .knowledge), `global` for the user-global tree, and the full
 canonical root directory path for any other root. Local takes precedence when the
 global tree is also local. Canonical paths avoid folder-name collisions.
-Use `kt_read` (shell: `kt open`) with `local:PATH`, `global:PATH`, or
+Use `knowledgetrees.read` (shell: `kt open`) with `local:PATH`, `global:PATH`, or
 `/full/root/directory:PATH`. Quote arguments containing spaces.
 `project:` and registered names remain input aliases. New answers use --local
 (--project is an alias), --global, or --root PATH. A supplied --scope overrides
@@ -62,7 +62,7 @@ Seeing and revoking grants: `kt grants [ROOT]` lists each root's effective acces
 
 Stale approvals: grants are keyed by path, so on every run `kt` drops project grants whose project directory or root no longer exists, registered roots allowed everywhere whose tree is gone, and auto-named `root-<hash>` ask registrations whose tree is gone, printing a one-line notice on stderr; a tree recreated at that path then needs a fresh approval. Deny and force-private entries and user-named ask registrations are kept because they protect or name a tree that may only be unmounted. A tree deleted and recreated between two `kt` runs is not detected.
 
-Asking through the harness: an agent calls `kt_access_request(root, reason, preferred_scope)` with the least scope that satisfies the task. The user still chooses. When the harness supplies `KT_SESSION_ID`, `CODEX_THREAD_ID`, or `OPENCODE_SESSION_ID`, temporary session access is offered alongside project, project-with-subdirectories, and everywhere. Only an accepted response saves a grant. Decline, cancellation, invalid replies, client errors, and clients without elicitation change nothing and return a structured one-time pending request. If the conversation already contains a direct, unambiguous instruction to access the resolved root, that instruction supplies the explicit authorization needed for `kt_access_confirm`; choose the least sufficient scope unless the user requested a broader one. Otherwise ask for the exact root and scope. `kt_access_status` returns readable text plus structured root/source data. `kt_access_revoke` removes session access directly, narrows this project directly, and asks before wider changes; failed confirmation returns a matching structured continuation. Direct policy administration and the persistent permissions bypass remain terminal-only.
+Asking through the harness: an agent calls `knowledgetrees.access_request(root, reason, preferred_scope)` with the least scope that satisfies the task. The user still chooses. When the harness supplies `KT_SESSION_ID`, `CODEX_THREAD_ID`, or `OPENCODE_SESSION_ID`, temporary session access is offered alongside project, project-with-subdirectories, and everywhere. Only an accepted response saves a grant. Decline, cancellation, invalid replies, client errors, and clients without elicitation change nothing and return a structured one-time pending request. If the conversation already contains a direct, unambiguous instruction to access the resolved root, that instruction supplies the explicit authorization needed for `knowledgetrees.access_confirm`; choose the least sufficient scope unless the user requested a broader one. Otherwise ask for the exact root and scope. `knowledgetrees.access_status` returns readable text plus structured root/source data. `knowledgetrees.access_revoke` removes session access directly, narrows this project directly, and asks before wider changes; failed confirmation returns a matching structured continuation. Direct policy administration and the persistent permissions bypass remain terminal-only.
 
 ## Actor authority
 

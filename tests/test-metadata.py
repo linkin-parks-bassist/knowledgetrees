@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as directory:
     (tree / "fresh.md").write_text("A fresh fact.\n")
     lean = run(project, "--lean", "open", "local:what/is/stale.md")
     assert lean.stdout.startswith("kt: yellow leaf local:what/is/stale.md is due for re-verification")
-    assert "kt_renew" in lean.stdout and lean.stdout.endswith("\n\nA fact.\n") and "revised_at" not in lean.stdout
+    assert "knowledgetrees.renew" in lean.stdout and lean.stdout.endswith("\n\nA fact.\n") and "revised_at" not in lean.stdout
     assert run(project, "--lean", "open", "local:what/is/fresh.md").stdout == "A fresh fact.\n"
     assert run(project, "open", "local:what/is/stale.md").stdout.startswith("---\nstatus: green")
     exact = run(project, "--lean", "what", "is", "fresh")

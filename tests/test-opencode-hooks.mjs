@@ -30,7 +30,7 @@ try {
   assert.equal(startup.system[0], "existing harness instructions");
   assert.match(startup.system[1], /Knowledge-tree startup: proof-free `kt info --no-prove` output follows/);
   assert.match(startup.system[1], /Project orientation fixture/);
-  assert.doesNotMatch(startup.system[1], /Before other work, invoke kt_prove|proof check required/);
+  assert.doesNotMatch(startup.system[1], /Before other work, invoke knowledgetrees.prove|proof check required/);
   assert.doesNotMatch(startup.system[1], /\nLeaves: \d+ total/);
   assert.match(startup.system[1], /global:how\/to\/use\/knowledgetrees.md/);
   await plugin["experimental.chat.system.transform"]({ sessionID: "one" }, startup);
@@ -64,11 +64,11 @@ try {
     part: { type: "tool", sessionID, tool: name, state: { status: "completed", input: {} } } } } });
   await plugin["chat.message"]({ sessionID: "three" }, { parts: [{ type: "text", text: "do the work" }] });
   await tool("three", "edit");
-  await tool("three", "knowledgetrees_kt_rewrite");
+  await tool("three", "knowledgetrees_rewrite");
   await plugin.event({ event: { type: "session.idle", properties: { sessionID: "three" } } });
   assert.equal(prompts.length, 3, "self-maintained turns get no reminder");
   await plugin["chat.message"]({ sessionID: "three" }, { parts: [{ type: "text", text: "next task" }] });
-  await tool("three", "knowledgetrees_kt_rewrite");
+  await tool("three", "knowledgetrees_rewrite");
   await tool("three", "write");
   await plugin.event({ event: { type: "session.idle", properties: { sessionID: "three" } } });
   assert.equal(prompts.length, 4, "a new user turn with later edits is reminded");

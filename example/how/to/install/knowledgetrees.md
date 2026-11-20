@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-20T14:03:18+11:00"
+revised_at: "2026-11-21T01:03:35+11:00"
 ---
 
 From a complete repository checkout, run `./install`. Preview the targets without
@@ -19,7 +19,7 @@ Read `how/to/allow/knowledge-tree/access/in/opencode.md` for permission semantic
 Startup hooks inject proof-free `kt info --no-prove` output once for a fresh
 session without requiring a separate agent-side proof sweep. Project proof commands never execute inside the hook. Claude Code, which
 drops hook context past roughly 10,000 characters, instead receives an instruction
-to run `kt_info` directly when the output is larger. The loaded procedure remains
+to run `knowledgetrees.info` directly when the output is larger. The loaded procedure remains
 active across messages, turns, and tasks; it is not reloaded for each task.
 Compatibility skills remain available if a hook is unavailable.
 

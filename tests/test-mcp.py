@@ -67,62 +67,62 @@ def main():
         growth_revision = hashlib.sha256(growth_leaf.read_bytes()).hexdigest()
         growth_answer = " ".join(["current"] * 1001) + "\n"
         for attempt in (1, 2):
-            error, text = tool("kt_rewrite", address="local:growth.md", revision=growth_revision,
+            error, text = tool("rewrite", address="local:growth.md", revision=growth_revision,
                                answer=growth_answer)
             assert error and f"{attempt} of 2" in text and "log-shaped" in text
             assert hashlib.sha256(growth_leaf.read_bytes()).hexdigest() == growth_revision
-        error, text = tool("kt_undo", address="local:growth.md")
+        error, text = tool("undo", address="local:growth.md")
         assert error and "nothing to undo" in text
-        error, text = tool("kt_rewrite", address="local:growth.md", revision=growth_revision,
+        error, text = tool("rewrite", address="local:growth.md", revision=growth_revision,
                            answer=growth_answer)
         assert not error and "Revision:" in text
-        error, text = tool("kt_undo", address="local:growth.md")
+        error, text = tool("undo", address="local:growth.md")
         assert not error and len(growth_leaf.read_text().split("---\n\n", 1)[1].split()) == 1000
         # An answer cannot smuggle the CLI-only --force flag past the growth guard.
         growth_leaf.write_text(" ".join(["current"] * 1000) + "\n")
         growth_revision = hashlib.sha256(growth_leaf.read_bytes()).hexdigest()
-        error, text = tool("kt_rewrite", address="local:growth.md", revision=growth_revision,
+        error, text = tool("rewrite", address="local:growth.md", revision=growth_revision,
                            answer="--force " + " ".join(["current"] * 1001))
         assert error and "1 of 2" in text
         growth_leaf.unlink()
         assert rpc("ping")["result"] == {}
         names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
-        assert names == {"kt_info", "kt_lookup", "kt_find", "kt_grep", "kt_read", "kt_rewrite", "kt_undo",
-                         "kt_add", "kt_rm", "kt_mv", "kt_combine", "kt_init", "kt_renew", "kt_dict", "kt_roots",
-                         "kt_register", "kt_prove", "kt_status", "kt_audit", "kt_access_status", "kt_access_request",
-                         "kt_access_confirm", "kt_access_revoke"}
+        assert names == {"info", "lookup", "find", "grep", "read", "rewrite", "undo",
+                         "add", "rm", "mv", "combine", "init", "renew", "dict", "roots",
+                         "register", "prove", "status", "audit", "access_status", "access_request",
+                         "access_confirm", "access_revoke"}
         listed = {t["name"]: t for t in rpc("tools/list")["result"]["tools"]}
         for name, definition in listed.items():
             hints = definition["annotations"]
             assert set(hints) >= {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"} and not hints["openWorldHint"], name
-        for name in ("kt_lookup", "kt_find", "kt_grep", "kt_read", "kt_dict", "kt_roots", "kt_status", "kt_audit", "kt_access_status"):
+        for name in ("lookup", "find", "grep", "read", "dict", "roots", "status", "audit", "access_status"):
             assert listed[name]["annotations"]["readOnlyHint"] and not listed[name]["annotations"]["destructiveHint"], name
-        assert "scheduling" in listed["kt_audit"]["description"]
-        for name in ("kt_rewrite", "kt_undo", "kt_rm", "kt_mv", "kt_combine"):
+        assert "scheduling" in listed["audit"]["description"]
+        for name in ("rewrite", "undo", "rm", "mv", "combine"):
             assert not listed[name]["annotations"]["readOnlyHint"] and listed[name]["annotations"]["destructiveHint"], name
-        assert not listed["kt_renew"]["annotations"]["destructiveHint"] and not listed["kt_renew"]["annotations"]["readOnlyHint"]
-        assert not listed["kt_add"]["annotations"]["destructiveHint"] and not listed["kt_add"]["annotations"]["readOnlyHint"]
-        assert not listed["kt_init"]["annotations"]["destructiveHint"] and not listed["kt_init"]["annotations"]["readOnlyHint"]
-        assert set(listed["kt_init"]["inputSchema"]["properties"]) == {"orientation", "project"}
-        assert not listed["kt_register"]["annotations"]["destructiveHint"] and not listed["kt_register"]["annotations"]["readOnlyHint"]
-        assert set(listed["kt_read"]["inputSchema"]["properties"]) == {"address", "raw"}, "whole reads have only address and source/rendering selection"
-        assert "instructions" in initialized["result"] and "kt_access_request" in initialized["result"]["instructions"]
-        assert "kt_renew" in initialized["result"]["instructions"] and "shell" in initialized["result"]["instructions"]
+        assert not listed["renew"]["annotations"]["destructiveHint"] and not listed["renew"]["annotations"]["readOnlyHint"]
+        assert not listed["add"]["annotations"]["destructiveHint"] and not listed["add"]["annotations"]["readOnlyHint"]
+        assert not listed["init"]["annotations"]["destructiveHint"] and not listed["init"]["annotations"]["readOnlyHint"]
+        assert set(listed["init"]["inputSchema"]["properties"]) == {"orientation", "project"}
+        assert not listed["register"]["annotations"]["destructiveHint"] and not listed["register"]["annotations"]["readOnlyHint"]
+        assert set(listed["read"]["inputSchema"]["properties"]) == {"address", "raw", "refs", "refs_budget"}, "whole reads select only source/rendering and reference expansion"
+        assert "instructions" in initialized["result"] and "knowledgetrees.access_request" in initialized["result"]["instructions"]
+        assert "knowledgetrees.renew" in initialized["result"]["instructions"] and "shell" in initialized["result"]["instructions"]
         assert "priority-one incident" in initialized["result"]["instructions"]
         assert "startup with no user task" in initialized["result"]["instructions"]
         assert "explicitly permits ignoring that specific status" in initialized["result"]["instructions"]
         assert "grant yourself access" in initialized["result"]["instructions"]
         assert "normally project" in initialized["result"]["instructions"]
-        assert "direct, unambiguous instruction" in listed["kt_access_confirm"]["description"]
+        assert "direct, unambiguous instruction" in listed["access_confirm"]["description"]
         assert not [n for n, t in listed.items() if len(json.dumps(t)) > 1800], "tool schemas must stay compact"
         assert rpc("nope")["error"]["code"] == -32601
         server.stdin.write("{broken\n")
         server.stdin.flush()
         assert json.loads(server.stdout.readline())["error"]["code"] == -32700
 
-        error, text = tool("kt_renew", address=address)
+        error, text = tool("renew", address=address)
         assert error and "read this leaf first" in text, "renewal needs a read in this session"
-        error, text = tool("kt_read", address=address)
+        error, text = tool("read", address=address)
         assert not error and "Alpha line." in text and "status:" not in text and "revised_at" not in text
         revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
         assert text.count("Revision:") == 1
@@ -130,41 +130,41 @@ def main():
         inode = leaf.stat().st_ino
 
         def latest():
-            error, text = tool("kt_read", address=address)
+            error, text = tool("read", address=address)
             assert not error, text
             return re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
 
-        error, text = tool("kt_rewrite", address=address, revision=revision,
+        error, text = tool("rewrite", address=address, revision=revision,
                            answer="Alpha line.\nBeta line.\nBeta line.\n", dry_run=True)
         assert not error and text == "No change." and "revised_at" not in text
-        error, text = tool("kt_rewrite", address=address, revision="bad", answer="No.")
+        error, text = tool("rewrite", address=address, revision="bad", answer="No.")
         assert error and "64-character" in text
-        error, text = tool("kt_rewrite", address=address, revision=revision,
+        error, text = tool("rewrite", address=address, revision=revision,
                            answer="Omega line.\nBeta line.\nBeta line.\n", dry_run=True)
         assert not error and "+Omega line." in text and "Omega" not in leaf.read_text() and "revised_at" not in text
 
-        error, text = tool("kt_rewrite", address=address, revision=revision, answer="Omega line.\nBeta line.\nBeta line.\n")
+        error, text = tool("rewrite", address=address, revision=revision, answer="Omega line.\nBeta line.\nBeta line.\n")
         assert not error and "+Omega line." in text and "revised_at" not in text
         assert "Omega line.\nBeta line." in leaf.read_text() and leaf.stat().st_ino == inode
         assert 'status: green' in leaf.read_text(), "a rewrite keeps the leaf's status"
         committed = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
         assert committed == hashlib.sha256(leaf.read_bytes()).hexdigest()
-        error, text = tool("kt_rewrite", address=address, revision=committed,
+        error, text = tool("rewrite", address=address, revision=committed,
                            answer="Omega line.\nBeta line.\nBeta line.\n", expires_every="3 weeks")
         assert not error and "lifecycle metadata changed" in text and 'expires_every: "3 weeks"' in leaf.read_text()
         committed = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
-        error, text = tool("kt_rewrite", address=address, revision=committed,
+        error, text = tool("rewrite", address=address, revision=committed,
                            answer="Omega line.\nBeta line.\nBeta line.\n", no_expiry=True)
         assert not error and "expires_every:" not in leaf.read_text()
         committed = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
-        error, text = tool("kt_rewrite", address=address, revision=committed, answer="Chained answer.")
+        error, text = tool("rewrite", address=address, revision=committed, answer="Chained answer.")
         assert not error, text
         chained = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
-        error, text = tool("kt_rewrite", address=address, revision=chained, answer="Chained answer.")
+        error, text = tool("rewrite", address=address, revision=chained, answer="Chained answer.")
         assert not error and text == f"No change.\n\nRevision: {chained}\n", text
-        error, text = tool("kt_renew", address=address)
+        error, text = tool("renew", address=address)
         assert not error, text
-        error, text = tool("kt_rewrite", address=address, revision=revision, answer="Stale overwrite.")
+        error, text = tool("rewrite", address=address, revision=revision, answer="Stale overwrite.")
         assert error and "stale" in text and "Stale overwrite" not in leaf.read_text()
 
         def external_edit(new_body):
@@ -174,127 +174,142 @@ def main():
             subprocess.run([sys.executable, str(KT), "rewrite", address, digest, new_body], cwd=project, env=env, check=True)
         seen = latest()
         external_edit("External body.\nBeta line.\nBeta line.\n")
-        error, text = tool("kt_rewrite", address=address, revision=seen, answer="Clobber.")
+        error, text = tool("rewrite", address=address, revision=seen, answer="Clobber.")
         assert error and "stale" in text and "External body." in leaf.read_text()
-        error, text = tool("kt_rewrite", address=address, revision=latest(), answer="Whole new body.")
+        error, text = tool("rewrite", address=address, revision=latest(), answer="Whole new body.")
         assert not error and "Whole new body." in leaf.read_text() and "External" not in leaf.read_text()
         assert leaf.read_text().startswith("---\n"), "front matter survives"
-        error, text = tool("kt_read", address="local:no/such/leaf.md")
+        error, text = tool("read", address="local:no/such/leaf.md")
         assert error
-        error, text = tool("kt_init")
+        error, text = tool("init")
         assert error and "exists" in text.lower(), "init refuses an existing tree"
-        error, text = tool("kt_add", question="what is movable", answer="Move me.", scope="local")
+        error, text = tool("add", question="what is movable", answer="Move me.", scope="local")
         assert not error
-        error, text = tool("kt_read", address="local:what/is/movable.md")
+        error, text = tool("read", address="local:what/is/movable.md")
         move_revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
-        error, text = tool("kt_mv", source="local:what/is/movable.md", destination="local:what/is/moved.md",
+        error, text = tool("mv", source="local:what/is/movable.md", destination="local:what/is/moved.md",
                            revision=move_revision, dry_run=True)
         assert not error and (project / ".knowledge/what/is/movable.md").exists()
-        error, text = tool("kt_mv", source="local:what/is/movable.md", destination="local:what/is/moved.md",
+        error, text = tool("mv", source="local:what/is/movable.md", destination="local:what/is/moved.md",
                            revision=move_revision)
         assert not error and (project / ".knowledge/what/is/moved.md").exists()
-        error, text = tool("kt_read", address="local:what/is/moved.md")
+        error, text = tool("read", address="local:what/is/moved.md")
         remove_revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
-        error, text = tool("kt_rm", address="local:what/is/moved.md", revision=remove_revision, dry_run=True)
+        error, text = tool("rm", address="local:what/is/moved.md", revision=remove_revision, dry_run=True)
         assert not error and (project / ".knowledge/what/is/moved.md").exists()
-        error, text = tool("kt_rm", address="local:what/is/moved.md", revision=remove_revision)
+        error, text = tool("rm", address="local:what/is/moved.md", revision=remove_revision)
         assert not error and not (project / ".knowledge/what/is/moved.md").exists()
+        # refs=N appends whole referenced leaves after the answer; the final Revision stays the read leaf's own.
+        error, text = tool("add", question="what is cited", answer="CITED BODY.", scope="local")
+        error, text = tool("add", question="what is citing", answer="See `what/is/cited.md`.", scope="local")
+        error, text = tool("read", address="local:what/is/citing.md")
+        assert not error and "CITED BODY." not in text
+        error, text = tool("read", address="local:what/is/citing.md", refs=1)
+        assert not error and "[Begin reference: local:what/is/cited.md;" in text and "CITED BODY." in text
+        citing_revision = hashlib.sha256((project / ".knowledge/what/is/citing.md").read_bytes()).hexdigest()
+        assert text.rstrip().endswith(f"Revision: {citing_revision}")
+        error, text = tool("read", address="local:what/is/citing.md", refs=1, refs_budget=10)
+        assert not error and "CITED BODY." not in text and "Omitted by budget" in text
+        error, text = tool("read", address="local:what/is/citing.md", refs=1, raw=True)
+        assert error and "raw" in text
+        error, text = tool("read", address="local:what/is/citing.md", refs=9)
+        assert error
 
         for question, answer in (("what is combine one", "First answer."), ("what is combine two", "Second answer.")):
-            error, text = tool("kt_add", question=question, answer=answer)
+            error, text = tool("add", question=question, answer=answer)
             assert not error, text
         combined_sources = []
         for source in ("local:what/is/combine/one.md", "local:what/is/combine/two.md"):
-            error, text = tool("kt_read", address=source)
+            error, text = tool("read", address=source)
             assert not error, text
             combined_sources.append({"address": source, "revision": re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)})
         combined_path = project / ".knowledge/what/is/combined.md"
-        error, text = tool("kt_combine", sources=combined_sources, destination="local:what/is/combined.md", dry_run=True)
+        error, text = tool("combine", sources=combined_sources, destination="local:what/is/combined.md", dry_run=True)
         assert not error and "First answer." in text and not combined_path.exists()
         aliased_sources = [combined_sources[0], {"address": "project:what/is/combine/one.md",
                                                 "revision": combined_sources[0]["revision"]}]
-        error, text = tool("kt_combine", sources=aliased_sources, destination="local:what/is/combined.md", dry_run=True)
+        error, text = tool("combine", sources=aliased_sources, destination="local:what/is/combined.md", dry_run=True)
         assert error and "duplicates" in text, "aliases of one source must not be combined twice"
-        error, text = tool("kt_combine", sources=combined_sources,
+        error, text = tool("combine", sources=combined_sources,
                            destination="project:what/is/combine/one.md", dry_run=True)
         assert not error and "First answer." in text, "a destination alias of a source reuses its read revision"
         stale_sources = [dict(item) for item in combined_sources]
         stale_sources[0]["revision"] = "0" * 64
-        error, text = tool("kt_combine", sources=stale_sources, destination="local:what/is/combined.md")
+        error, text = tool("combine", sources=stale_sources, destination="local:what/is/combined.md")
         assert error and "stale" in text and not combined_path.exists()
-        error, text = tool("kt_combine", sources=combined_sources, destination="local:what/is/combined.md")
+        error, text = tool("combine", sources=combined_sources, destination="local:what/is/combined.md")
         assert not error and combined_path.exists() and "First answer.\n\nSecond answer." in combined_path.read_text()
         assert not (project / ".knowledge/what/is/combine/one.md").exists()
 
         registered = root / "registered"
         (registered / "where/am").mkdir(parents=True)
         (registered / "where/am/i.md").write_text("Registered fixture.\n")
-        error, text = tool("kt_register", name="registered", path=str(registered))
+        error, text = tool("register", name="registered", path=str(registered))
         assert not error and "ask policy" in text
         assert json.loads((root / "config.json").read_text())["roots"]["registered"]["access"] == "ask"
-        error, text = tool("kt_register", name="relative", path="relative/path")
+        error, text = tool("register", name="relative", path="relative/path")
         assert error and "absolute" in text
-        error, text = tool("kt_add", question="what is the global mcp fixture", answer="Global MCP fixture.",
+        error, text = tool("add", question="what is the global mcp fixture", answer="Global MCP fixture.",
                            root=str(global_root))
         assert not error and (global_root / "what/is/the/global/mcp/fixture.md").exists()
-        error, text = tool("kt_add", question="what is invalid scope", answer="No.", scope="local",
+        error, text = tool("add", question="what is invalid scope", answer="No.", scope="local",
                            root=str(global_root))
         assert error and "either scope or root" in text
-        error, text = tool("kt_prove", root=str(global_root))
+        error, text = tool("prove", root=str(global_root))
         assert not error and "0 brown" in text
-        error, text = tool("kt_status", root=str(global_root))
+        error, text = tool("status", root=str(global_root))
         assert not error and "0 brown" in text
-        error, text = tool("kt_prove", scope="global", root=str(global_root))
+        error, text = tool("prove", scope="global", root=str(global_root))
         assert error and "either scope or root" in text
         assert rpc("tools/call", {"name": "kt_delete", "arguments": {}})["result"]["isError"]
 
         # Retrieval, creation, and inspection tools wrap the same CLI semantics.
-        error, text = tool("kt_lookup", question="what is the fixture")
+        error, text = tool("lookup", question="what is the fixture")
         assert not error and "Whole new body." in text and text.startswith(f"[{address}]") and "revised_at" not in text
         assert "kt: exact" not in text and re.search(r"^Revision: [a-f0-9]{64}$", text, re.M)
-        error, text = tool("kt_lookup", question="-h what is")
+        error, text = tool("lookup", question="-h what is")
         assert error and "must not start" in text
-        error, text = tool("kt_find", terms="Whole body", limit=2)
+        error, text = tool("find", terms="Whole body", limit=2)
         assert not error and "local:what/is/the/fixture.md" in text
-        error, text = tool("kt_find", terms="zzzunfindablezzz")
+        error, text = tool("find", terms="zzzunfindablezzz")
         assert not error and "no_matches" in text and "(exit 1)" in text, "a miss is data, not a tool error"
-        error, text = tool("kt_find", terms="--help")
+        error, text = tool("find", terms="--help")
         assert error
-        error, text = tool("kt_add", question="how to bake the fixture", answer="- Preheat.\n- Bake.\n", dry_run=True)
+        error, text = tool("add", question="how to bake the fixture", answer="- Preheat.\n- Bake.\n", dry_run=True)
         assert not error and "Preheat." in text
         assert not (project / ".knowledge/how/to/bake/the/fixture.md").exists(), "dry run must not write"
-        error, text = tool("kt_add", question="how to bake the fixture", answer="- Preheat.\n- Bake.\n")
+        error, text = tool("add", question="how to bake the fixture", answer="- Preheat.\n- Bake.\n")
         created = project / ".knowledge/how/to/bake/the/fixture.md"
         assert not error and created.is_file() and "- Preheat." in created.read_text()
-        error, text = tool("kt_add", question="how to bake the fixture", answer="Duplicate.\n")
+        error, text = tool("add", question="how to bake the fixture", answer="Duplicate.\n")
         assert error, "an existing owner must not be overwritten"
         assert "Preheat" in created.read_text() and "Duplicate" not in created.read_text()
-        error, text = tool("kt_add", question="-x how to", answer="a")
+        error, text = tool("add", question="-x how to", answer="a")
         assert error
-        error, text = tool("kt_add", question="how to be global", answer="Global answer.\n", scope="global")
+        error, text = tool("add", question="how to be global", answer="Global answer.\n", scope="global")
         assert not error and (global_root / "how/to/be/global.md").is_file()
-        error, text = tool("kt_add", question="how to be sloppy", answer="-")
+        error, text = tool("add", question="how to be sloppy", answer="-")
         assert error
-        error, text = tool("kt_add", question="how to nowhere", answer="x", scope="elsewhere")
+        error, text = tool("add", question="how to nowhere", answer="x", scope="elsewhere")
         assert error
-        error, text = tool("kt_dict")
+        error, text = tool("dict")
         assert not error and "fixture" in text
-        error, text = tool("kt_dict", roots=["local"])
+        error, text = tool("dict", roots=["local"])
         assert not error and "fixture" in text
-        error, text = tool("kt_roots")
+        error, text = tool("roots")
         assert not error and str(project / ".knowledge") in text
         before = created.read_text()
-        error, text = tool("kt_prove", scope="local")
+        error, text = tool("prove", scope="local")
         assert not error and "0 brown" in text and "0 failed · SUCCESS" in text and created.read_text() == before, "default prove must not stamp"
-        error, text = tool("kt_prove", scope="galaxy")
+        error, text = tool("prove", scope="galaxy")
         assert error
 
         # Presentation newlines must not make an unchanged source look stale to renewal.
         no_newline = project / ".knowledge/no-newline.md"
         no_newline.write_text("No trailing newline.")
-        error, text = tool("kt_read", address="local:no-newline.md")
+        error, text = tool("read", address="local:no-newline.md")
         assert not error
-        error, text = tool("kt_renew", address="local:no-newline.md")
+        error, text = tool("renew", address="local:no-newline.md")
         assert not error, text
         no_newline.unlink()
 
@@ -305,38 +320,38 @@ def main():
         inline_parent = project / ".knowledge/what/is/inline-parent.md"
         inline_parent.write_text("---\nstatus: green\n---\n\nOwner.\n![[what/is/inline-child.md]]\n")
         inline_address = "local:what/is/inline-parent.md"
-        response = rpc("tools/call", {"name": "kt_read", "arguments": {"address": inline_address}})["result"]
+        response = rpc("tools/call", {"name": "read", "arguments": {"address": inline_address}})["result"]
         assert not response["isError"]
         structured = response["structuredContent"]
         assert "IMPORTED CONTENT." in response["content"][0]["text"]
         assert "IMPORTED CONTENT." not in structured["source"]
         assert structured["inlines"][0]["address"] == "local:what/is/inline-child.md"
-        error, text = tool("kt_renew", address="local:what/is/inline-child.md")
+        error, text = tool("renew", address="local:what/is/inline-child.md")
         assert error and "read this leaf first" in text
-        error, text = tool("kt_rewrite", address=inline_address, revision=structured["revision"],
+        error, text = tool("rewrite", address=inline_address, revision=structured["revision"],
                            answer=structured["rendered"])
         assert error and "generated inline regions" in text
-        error, text = tool("kt_rewrite", address=inline_address, revision=structured["revision"],
+        error, text = tool("rewrite", address=inline_address, revision=structured["revision"],
                            answer=structured["source"].replace("Owner.", "Updated owner."))
         assert not error and "IMPORTED CONTENT." not in inline_parent.read_text()
-        error, text = tool("kt_undo", address=inline_address)
+        error, text = tool("undo", address=inline_address)
         assert not error and "Owner." in inline_parent.read_text() and "IMPORTED CONTENT." not in inline_parent.read_text()
-        error, text = tool("kt_read", address=inline_address, raw=True)
+        error, text = tool("read", address=inline_address, raw=True)
         assert not error and "![[what/is/inline-child.md]]" in text and "IMPORTED CONTENT." not in text
-        response = rpc("tools/call", {"name": "kt_lookup", "arguments": {"question": "what is inline-parent"}})["result"]
+        response = rpc("tools/call", {"name": "lookup", "arguments": {"question": "what is inline-parent"}})["result"]
         assert not response["isError"] and "IMPORTED CONTENT." in response["content"][0]["text"]
         assert response["structuredContent"]["source"] == structured["source"]
-        error, text = tool("kt_mv", source="local:what/is/inline-child.md", destination="local:what/is/inline-renamed.md",
+        error, text = tool("mv", source="local:what/is/inline-child.md", destination="local:what/is/inline-renamed.md",
                            revision=hashlib.sha256(inline_child.read_bytes()).hexdigest())
         assert not error and "inline-renamed.md" in inline_parent.read_text()
         inline_parent.unlink()
         (inline_child.parent / "inline-renamed.md").unlink()
 
-        # ---- kt_info, kt_grep, kt_status, ranged reads, multi-edit, undo, JSON find, access status
+        # ---- knowledgetrees.info, knowledgetrees.grep, knowledgetrees.status, ranged reads, multi-edit, undo, JSON find, access status
         bake = "local:how/to/bake/the/fixture.md"
-        error, text = tool("kt_read", address=bake)
+        error, text = tool("read", address=bake)
         assert not error and text.startswith("- Preheat."), "a new leaf reads without any notice"
-        error, text = tool("kt_status", scope="local")
+        error, text = tool("status", scope="local")
         assert not error and bake not in text
         audit_leaf = project / ".knowledge/what/is/audit-fixture.md"
         audit_leaf.parent.mkdir(parents=True, exist_ok=True)
@@ -344,141 +359,141 @@ def main():
         canonical_leaf = project / ".knowledge/how/to/use/knowledgetrees.md"
         canonical_leaf.parent.mkdir(parents=True, exist_ok=True)
         canonical_leaf.write_text("word " * 1001 + "2026-09-30 " * 6)
-        error, text = tool("kt_audit", scope="local")
+        error, text = tool("audit", scope="local")
         assert not error and "quite-suspect\tlocal:what/is/audit-fixture.md" in text
         assert "local:how/to/use/knowledgetrees.md" not in text
-        error, text = tool("kt_status", scope="nowhere")
+        error, text = tool("status", scope="nowhere")
         assert error
         stale = project / ".knowledge/what/is/stale.md"
         stale.write_text("---\nstatus: green\nrevised_at: '2026-01-01T00:00:00+00:00'\n"
                          "expires_at: '2026-02-01T00:00:00+00:00'\n---\n\nA dated claim.\n")
         stale_address = "local:what/is/stale.md"
-        error, text = tool("kt_renew", address=stale_address)
+        error, text = tool("renew", address=stale_address)
         assert error and "read this leaf first" in text, "renewing attests a read"
-        error, text = tool("kt_read", address=stale_address)
-        assert not error and text.startswith(f"kt: yellow leaf {stale_address}") and "kt_renew" in text and "A dated claim." in text
+        error, text = tool("read", address=stale_address)
+        assert not error and text.startswith(f"kt: yellow leaf {stale_address}") and "knowledgetrees.renew" in text and "A dated claim." in text
         assert "status:" not in text and "revised_at" not in text
-        error, text = tool("kt_find", terms="dated claim")
+        error, text = tool("find", terms="dated claim")
         assert not error and f"{stale_address}\t" in text and "\tyellow\t" in text, "find names only non-green statuses"
         stale.write_text(stale.read_text() + "\nA hand tweak.\n")
-        error, text = tool("kt_renew", address=stale_address)
+        error, text = tool("renew", address=stale_address)
         assert error and "changed since you read it" in text, "renewal is refused when the leaf changed after your read"
-        error, text = tool("kt_read", address=stale_address)
+        error, text = tool("read", address=stale_address)
         assert not error and "A hand tweak." in text
-        error, text = tool("kt_renew", address=stale_address)
+        error, text = tool("renew", address=stale_address)
         assert not error and "Renewed" in text and "checked_at:" in stale.read_text()
-        error, text = tool("kt_read", address=stale_address)
+        error, text = tool("read", address=stale_address)
         assert not error and text.startswith("A dated claim."), "a renewed leaf reads without any notice"
-        error, text = tool("kt_status", scope="local")
+        error, text = tool("status", scope="local")
         assert stale_address not in text
-        error, text = tool("kt_find", terms="dated claim")
+        error, text = tool("find", terms="dated claim")
         assert "yellow" not in text and "green" not in text
-        error, text = tool("kt_info")
+        error, text = tool("info")
         assert not error and "Canonical procedure fixture." in text and "=== kt prove --local ===" in text
-        error, text = tool("kt_status", scope="local")
+        error, text = tool("status", scope="local")
         assert "local:how/to/bake/the/fixture.md" not in text
-        error, text = tool("kt_grep", pattern="Whole new body")
+        error, text = tool("grep", pattern="Whole new body")
         assert not error and "local:what/is/the/fixture.md:" in text and "Whole new body." in text
-        error, text = tool("kt_grep", pattern=r"Whole \w+ body", regex=True, files_only=True)
+        error, text = tool("grep", pattern=r"Whole \w+ body", regex=True, files_only=True)
         assert not error and text.strip() == "local:what/is/the/fixture.md"
-        error, text = tool("kt_grep", pattern="whole NEW body", ignore_case=True, context=1, limit=5)
+        error, text = tool("grep", pattern="whole NEW body", ignore_case=True, context=1, limit=5)
         assert not error and "Whole new body." in text
-        error, text = tool("kt_grep", pattern="zzznope")
+        error, text = tool("grep", pattern="zzznope")
         assert not error and "no_matches" in text and "(exit 1)" in text
-        error, text = tool("kt_grep", pattern="-x-dash")
+        error, text = tool("grep", pattern="-x-dash")
         assert not error and "no_matches" in text, "a leading dash is data, not an option"
-        error, text = tool("kt_grep", pattern="(", regex=True)
+        error, text = tool("grep", pattern="(", regex=True)
         assert error and "invalid regular expression" in text
-        error, text = tool("kt_grep", pattern="")
+        error, text = tool("grep", pattern="")
         assert error
-        error, text = tool("kt_grep", pattern="x", limit=0)
+        error, text = tool("grep", pattern="x", limit=0)
         assert error
 
-        error, text = tool("kt_read", address=address)
+        error, text = tool("read", address=address)
         assert not error and "status:" not in text and "Whole new body." in text
 
         external_edit("Line one.\nLine two.\nLine three.\n")
-        error, text = tool("kt_rewrite", address=address, revision=latest(), answer="Primary.\nLine two.\nThird.\n")
+        error, text = tool("rewrite", address=address, revision=latest(), answer="Primary.\nLine two.\nThird.\n")
         assert not error, text
         assert "Primary.\nLine two.\nThird." in leaf.read_text()
 
-        error, text = tool("kt_undo", address=address, dry_run=True)
+        error, text = tool("undo", address=address, dry_run=True)
         assert not error and "+Line one." in text and "Primary." in leaf.read_text()
-        error, text = tool("kt_undo", address=address)
+        error, text = tool("undo", address=address)
         assert not error and "Line one.\nLine two.\nLine three." in leaf.read_text() and "Primary." not in leaf.read_text()
-        error, text = tool("kt_rewrite", address=address, revision=latest(), answer="Line one.\nSecond.\nLine three.\n")
+        error, text = tool("rewrite", address=address, revision=latest(), answer="Line one.\nSecond.\nLine three.\n")
         assert not error
-        error, text = tool("kt_prove", scope="local", stamp=True)
+        error, text = tool("prove", scope="local", stamp=True)
         assert not error
-        error, text = tool("kt_undo", address=address)
+        error, text = tool("undo", address=address)
         assert not error and "Line two." in leaf.read_text(), "a status stamp is not a change to the answer, so undo still works"
-        error, text = tool("kt_rewrite", address=address, revision=latest(), answer="Line one.\nSecond.\nLine three.\n")
+        error, text = tool("rewrite", address=address, revision=latest(), answer="Line one.\nSecond.\nLine three.\n")
         assert not error
         leaf.write_text(leaf.read_text() + "\nHand edit.\n")
-        error, text = tool("kt_undo", address=address)
+        error, text = tool("undo", address=address)
         assert error and "changed after the recorded rewrite" in text and "Hand edit." in leaf.read_text(), "undo never clobbers later work"
-        error, text = tool("kt_undo", address="local:no/such/leaf.md")
+        error, text = tool("undo", address="local:no/such/leaf.md")
         assert error
 
-        result = rpc("tools/call", {"name": "kt_find", "arguments": {"terms": "Line", "limit": 3}})["result"]
+        result = rpc("tools/call", {"name": "find", "arguments": {"terms": "Line", "limit": 3}})["result"]
         assert not result["isError"] and result["structuredContent"]["exit"] in (0, 1)
         assert "matches=" in result["content"][0]["text"]
         found_items = result["structuredContent"]["results"]
         assert any(item["address"] == "local:what/is/the/fixture.md" and item["status"] in ("green", "yellow", "brown")
                    and isinstance(item["coverage"], int) for item in found_items), found_items
-        plain = rpc("tools/call", {"name": "kt_find", "arguments": {"terms": "Line"}})["result"]
+        plain = rpc("tools/call", {"name": "find", "arguments": {"terms": "Line"}})["result"]
         assert "structuredContent" in plain
 
-        error, text = tool("kt_access_status")
-        assert not error and "kt_access_request" in text and str(vaults["vault"]) in text
-        error, text = tool("kt_access_status", root=str(vaults["vault"]))
-        assert not error and "ask" in text and "kt_access_request" in text
-        error, text = tool("kt_access_status", root=str(vaults["hidden"]))
+        error, text = tool("access_status")
+        assert not error and "knowledgetrees.access_request" in text and str(vaults["vault"]) in text
+        error, text = tool("access_status", root=str(vaults["vault"]))
+        assert not error and "ask" in text and "knowledgetrees.access_request" in text
+        error, text = tool("access_status", root=str(vaults["hidden"]))
         assert not error and "unavailable" in text
-        error, text = tool("kt_access_status", root="-x")
+        error, text = tool("access_status", root="-x")
         assert error
-        error, text = tool("kt_access_status")
+        error, text = tool("access_status")
         assert "local tree" in text and "allowed everywhere" in text and "Give back access" in text, text
-        error, text = tool("kt_access_revoke", root="local")
+        error, text = tool("access_revoke", root="local")
         assert error and "local tree" in text
-        error, text = tool("kt_access_revoke", root=str(vaults["hidden"]))
+        error, text = tool("access_revoke", root=str(vaults["hidden"]))
         assert error and "unavailable" in text and "hidden" not in text
-        error, text = tool("kt_access_revoke", root="-x")
+        error, text = tool("access_revoke", root="-x")
         assert error
-        error, text = tool("kt_access_revoke", root=str(vaults["vault"]), scope="galaxy")
+        error, text = tool("access_revoke", root=str(vaults["vault"]), scope="galaxy")
         assert error
-        error, text = tool("kt_access_revoke", root=str(vaults["vault"]))
+        error, text = tool("access_revoke", root=str(vaults["vault"]))
         assert not error and "nothing to revoke" in text, "an already-restricted root has nothing to revoke"
-        error, text = tool("kt_access_revoke", root=str(vaults["vault"]), scope="all")
+        error, text = tool("access_revoke", root=str(vaults["vault"]), scope="all")
         assert not error and "cannot show confirmation prompts" in text and "request_id kt-access-" in text
-        error, text = tool("kt_access_revoke", root="global")
+        error, text = tool("access_revoke", root="global")
         assert not error and "cannot show confirmation prompts" in text, "revoking the global root always needs the user"
         assert json.loads((root / "config.json").read_text())["roots"]["vault"]["access"] == "ask", "no change without the user"
-        error, text = tool("kt_access_status", root="relative/path")
+        error, text = tool("access_status", root="relative/path")
         assert error
 
         # Without a client that can prompt, a request returns a one-time MCP continuation and grants nothing.
-        error, text = tool("kt_access_request", root=str(vaults["vault"]), reason="need the vault")
-        assert not error and "kt_access_confirm" in text and "cannot show approval prompts" in text
+        error, text = tool("access_request", root=str(vaults["vault"]), reason="need the vault")
+        assert not error and "knowledgetrees.access_confirm" in text and "cannot show approval prompts" in text
         assert "direct, unambiguous instruction" in text and "normally project" in text
         pending_id = re.search(r"request_id: (kt-access-[A-Za-z0-9_-]+)", text).group(1)
         assert json.loads((root / "config.json").read_text())["projects"] == {}, "request alone never grants"
-        error, text = tool("kt_access_confirm", request_id="unknown", scope="project")
+        error, text = tool("access_confirm", request_id="unknown", scope="project")
         assert error and "unknown" in text
-        error, text = tool("kt_access_confirm", request_id=pending_id, scope="project")
+        error, text = tool("access_confirm", request_id=pending_id, scope="project")
         assert not error and "explicit authorization" in text
         assert str(vaults["vault"].resolve()) in json.loads((root / "config.json").read_text())["projects"][str(project.resolve())]
-        error, text = tool("kt_access_confirm", request_id=pending_id, scope="project")
+        error, text = tool("access_confirm", request_id=pending_id, scope="project")
         assert error and "already been used" in text
-        error, text = tool("kt_access_revoke", root=str(vaults["vault"]))
+        error, text = tool("access_revoke", root=str(vaults["vault"]))
         assert not error
-        error, text = tool("kt_access_request", root=str(vaults["locked"]), reason="please")
+        error, text = tool("access_request", root=str(vaults["locked"]), reason="please")
         assert error and "denied" in text and "Do not work around" in text
-        error, text = tool("kt_access_request", root=str(vaults["hidden"]), reason="please")
+        error, text = tool("access_request", root=str(vaults["hidden"]), reason="please")
         assert error and "unavailable" in text and "hidden" not in text
-        error, text = tool("kt_access_request", root="global", reason="already open")
+        error, text = tool("access_request", root="global", reason="already open")
         assert not error and "already readable" in text
-        error, text = tool("kt_access_request", root="-x", reason="x")
+        error, text = tool("access_request", root="-x", reason="x")
         assert error
         assert json.loads((root / "config.json").read_text()).get("projects", {}) == {}, "revocation removed the test grant"
 
@@ -489,7 +504,7 @@ def main():
         garden = rpc("prompts/get", {"name": "garden"})["result"]["messages"][0]["content"]["text"]
         assert "schedules" in garden and "do not infer poisoning" in garden
         got = rpc("prompts/get", {"name": "verify_leaf", "arguments": {"address": address}})["result"]["messages"][0]["content"]["text"]
-        assert address in got and "kt_grep" in got
+        assert address in got and "knowledgetrees.grep" in got
         assert rpc("prompts/get", {"name": "verify_leaf"})["error"]["code"] == -32602
         assert rpc("prompts/get", {"name": "nope"})["error"]["code"] == -32602
         server.stdin.close()
@@ -501,7 +516,7 @@ def main():
                                   env={**env, "CLAUDE_PROJECT_DIR": str(project)}, text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                   "params": {"name": "kt_read", "arguments": {"address": address}}}
+                   "params": {"name": "read", "arguments": {"address": address}}}
         remote.stdin.write(json.dumps(request) + "\n")
         remote.stdin.flush()
         response = json.loads(remote.stdout.readline())["result"]
@@ -535,7 +550,7 @@ def main():
         def ask(root_path, reason="need it"):
             identifier = next(request_id)
             send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-                  "params": {"name": "kt_access_request", "arguments": {"root": str(root_path), "reason": reason}}})
+                  "params": {"name": "access_request", "arguments": {"root": str(root_path), "reason": reason}}})
             return identifier
 
         def grants():
@@ -563,7 +578,7 @@ def main():
         assert grants()["projects"][str(project.resolve())][str(vaults["vault"].resolve())] == "allow"
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "kt_grep", "arguments": {"pattern": "SECRET-vault"}}})
+              "params": {"name": "grep", "arguments": {"pattern": "SECRET-vault"}}})
         assert "SECRET-vault lives here." in receive()["result"]["content"][0]["text"], "the approved root is now searchable"
         identifier = ask(vaults["vault"])
         assert receive()["id"] == identifier, "an already-approved root needs no prompt"
@@ -591,40 +606,40 @@ def main():
             assert reply["id"] == identifier, reply
             return reply["result"]["isError"], reply["result"]["content"][0]["text"]
         here = str(project.resolve())
-        identifier = call("kt_access_status", root=str(vaults["vault"]))
+        identifier = call("access_status", root=str(vaults["vault"]))
         error, text = outcome(identifier)
-        assert not error and "project grant" in text and "kt_access_revoke" in text
-        identifier = call("kt_access_revoke", root=str(vaults["vault"]))
+        assert not error and "project grant" in text and "knowledgetrees.access_revoke" in text
+        identifier = call("access_revoke", root=str(vaults["vault"]))
         error, text = outcome(identifier)  # no prompt was sent: the reply arrives directly
         assert not error and "requires approval again in this project" in text and "prompt the user" in text
         assert str(vaults["vault"].resolve()) not in grants()["projects"].get(here, {})
-        identifier = call("kt_grep", pattern="SECRET-vault lives")
+        identifier = call("grep", pattern="SECRET-vault lives")
         error, text = outcome(identifier)
         assert "no_matches" in text, "revoked access takes effect immediately"
-        identifier = call("kt_access_revoke", root=str(vaults["vault2"]))  # made "and subdirectories" for this directory
+        identifier = call("access_revoke", root=str(vaults["vault2"]))  # made "and subdirectories" for this directory
         error, text = outcome(identifier)
         assert not error and "requires approval again" in text
         assert str(vaults["vault2"].resolve()) not in grants()["projects"].get(here, {})
-        identifier = call("kt_access_revoke", root=str(vaults["vault3"]))  # allowed everywhere: overridden here only
+        identifier = call("access_revoke", root=str(vaults["vault3"]))  # allowed everywhere: overridden here only
         error, text = outcome(identifier)
         assert not error and grants()["projects"][here][str(vaults["vault3"].resolve())] == "ask"
         assert grants()["roots"]["vault3"]["access"] == "allow", "other projects are unaffected"
         for answer in ({"action": "decline"}, {"action": "accept", "content": {"confirm": False}}, {"action": "cancel"}):
             before = grants()
-            identifier = call("kt_access_revoke", root=str(vaults["vault3"]), scope="all")
+            identifier = call("access_revoke", root=str(vaults["vault3"]), scope="all")
             prompt = receive()
             assert prompt["method"] == "elicitation/create" and "Effect:" in prompt["params"]["message"]
             assert prompt["params"]["requestedSchema"]["properties"]["confirm"]["type"] == "boolean"
             send({"jsonrpc": "2.0", "id": prompt["id"], "result": answer})
             error, text = outcome(identifier)
             assert not error and "did not confirm" in text and grants() == before, "anything but a confirmed accept changes nothing"
-        identifier = call("kt_access_revoke", root=str(vaults["vault3"]), scope="all")
+        identifier = call("access_revoke", root=str(vaults["vault3"]), scope="all")
         prompt = receive()
         send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"confirm": True}}})
         error, text = outcome(identifier)
         assert not error and "in every project" in text
         assert grants()["roots"]["vault3"]["access"] == "ask" and here not in grants()["projects"]
-        identifier = call("kt_access_revoke", root="global")  # the global root needs the user even for one project
+        identifier = call("access_revoke", root="global")  # the global root needs the user even for one project
         prompt = receive()
         assert prompt["method"] == "elicitation/create"
         send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "decline"}})
@@ -643,7 +658,7 @@ def main():
         client, send, receive = start_client({"elicitation": {}}, {"KT_SESSION_ID": "fixture-session"})
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "kt_access_request", "arguments": {
+              "params": {"name": "access_request", "arguments": {
                   "root": str(base_extra), "reason": "temporary inspection", "preferred_scope": "session"}}})
         prompt = receive()
         session_schema = prompt["params"]["requestedSchema"]["properties"]["decision"]
@@ -652,7 +667,7 @@ def main():
         assert not receive()["result"]["isError"]
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "kt_access_revoke", "arguments": {"root": str(base_extra), "scope": "session"}}})
+              "params": {"name": "access_revoke", "arguments": {"root": str(base_extra), "scope": "session"}}})
         reply = receive()
         assert not reply["result"]["isError"] and "temporary access" in reply["result"]["content"][0]["text"]
         client.stdin.close()
@@ -667,7 +682,7 @@ def main():
             send({"jsonrpc": "2.0", "id": prompt["id"], "result": answer})
             reply = receive()
             text = reply["result"]["content"][0]["text"]
-            assert "MCP client" in text and "kt_access_confirm" in text and "user declined" not in text.lower() and grants() == before
+            assert "MCP client" in text and "knowledgetrees.access_confirm" in text and "user declined" not in text.lower() and grants() == before
             identifier = ask(base_extra)
             prompt = receive()
             assert prompt["method"] == "elicitation/create", "an unshown client decline must not suppress a later request"
@@ -682,7 +697,7 @@ def main():
         send({"jsonrpc": "2.0", "id": prompt["id"], "error": {"code": -32603, "message": "prompt unavailable"}})
         reply = receive()
         text = reply["result"]["content"][0]["text"]
-        assert "prompt unavailable" in text and "kt_access_confirm" in text and grants() == before
+        assert "prompt unavailable" in text and "knowledgetrees.access_confirm" in text and grants() == before
         client.stdin.close()
         assert client.wait(timeout=10) == 0
         client, send, receive = start_client({"elicitation": {}})
@@ -693,7 +708,7 @@ def main():
         reply = receive()
         invalid_text = reply["result"]["content"][0]["text"]
         assert not reply["result"]["isError"] and "invalid approval response" in invalid_text
-        assert "kt_access_confirm" in invalid_text and grants() == before
+        assert "knowledgetrees.access_confirm" in invalid_text and grants() == before
         client.stdin.close()
         assert client.wait(timeout=10) == 0
 
@@ -702,26 +717,26 @@ def main():
         identifier = ask(base_extra)
         reply = receive()
         fallback = reply["result"]["content"][0]["text"]
-        assert reply["id"] == identifier and "kt_access_confirm" in fallback and "kt access" not in fallback
+        assert reply["id"] == identifier and "knowledgetrees.access_confirm" in fallback and "kt access" not in fallback
         pending_id = re.search(r"request_id: (kt-access-[A-Za-z0-9_-]+)", fallback).group(1)
         assert reply["result"]["structuredContent"]["pending"]["request_id"] == pending_id
         assert reply["result"]["structuredContent"]["changed"] is False
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "kt_access_confirm", "arguments": {"request_id": pending_id, "scope": "project"}}})
+              "params": {"name": "access_confirm", "arguments": {"request_id": pending_id, "scope": "project"}}})
         reply = receive()
         assert reply["id"] == identifier and not reply["result"]["isError"]
         assert grants()["projects"][str(project.resolve())][str(base_extra.resolve())] == "allow"
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "kt_access_revoke", "arguments": {"root": str(base_extra), "scope": "all"}}})
+              "params": {"name": "access_revoke", "arguments": {"root": str(base_extra), "scope": "all"}}})
         reply = receive()
         revoke_fallback = reply["result"]["content"][0]["text"]
         revoke_id = re.search(r"request_id (kt-access-[A-Za-z0-9_-]+)", revoke_fallback).group(1)
         assert "cannot show confirmation prompts" in revoke_fallback and grants()["roots"]["extra"]["access"] == "ask"
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "kt_access_revoke", "arguments": {
+              "params": {"name": "access_revoke", "arguments": {
                   "root": str(base_extra), "scope": "all", "request_id": revoke_id}}})
         reply = receive()
         assert not reply["result"]["isError"] and "explicit authorization" in reply["result"]["content"][0]["text"]

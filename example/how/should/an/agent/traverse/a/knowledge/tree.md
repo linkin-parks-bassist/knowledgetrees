@@ -1,16 +1,16 @@
 ---
 status: green
-revised_at: "2026-11-18T15:27:10+11:00"
+revised_at: "2026-11-21T01:04:11+11:00"
 name: "knowledgetrees-lookup"
 description: "Use for new questions and failed probes: query kt first, read checked answers, determine whether missed leaves exist, and reconcile the frontier before continuing."
 ---
 
 For every new question, use `kt` before external search or host probes, unless the
-answer is already present in adequately checked loaded knowledge. Use the `kt_*` tools;
+answer is already present in adequately checked loaded knowledge. Use the `knowledgetrees.*` tools;
 the shell `kt` command is only the fallback when they are unavailable. A known path
-can be read directly with `kt_read`; otherwise call `kt_lookup` with a question
+can be read directly with `knowledgetrees.read`; otherwise call `knowledgetrees.lookup` with a question
 prefix such as `where is vivado` or `how to make a plan` (shell: `kt where is vivado`).
-Use `kt_find` when a broad keyword search is intended. No need to reload the skill or orientation per query.
+Use `knowledgetrees.find` when a broad keyword search is intended. No need to reload the skill or orientation per query.
 
 The kt-first rule applies at every scale, including code-comment-level questions:
 what a function does and why, what a file contains, where a typedef lives, include
@@ -33,18 +33,18 @@ architecture answer; smallness and source visibility are not exemptions.
    Empty or weak-only keyword results exit 1 while showing suggestions. The default
    minimum is 60% coverage of non-grammatical query terms (`--min-coverage` tunes it).
    Exit 0 means retrieval met a heuristic, not semantic adequacy or verification.
-2. Read likely matches with `kt_read local:PATH` or `kt_read global:PATH` (shell: `kt open`).
+2. Read likely matches with `knowledgetrees.read local:PATH` or `knowledgetrees.read global:PATH` (shell: `kt open`).
    Prefer project answers for project questions and global answers for host tooling.
    Results and orientation previews are not substitutes for the full answer. Standalone `![[address]]` directives render marked inlines; use structured `source` or `raw=true` for editing. Imported notices concern their source; inspections never follow inlines. See `how/to/inline/knowledge/leaves.md`.
 3. Check the notice (a leaf with none is green), proof markers, and evidence in the answer; tool output omits
    metadata.
    Freshness depends on volatility and evidence, not timestamp recency alone. Read
    the assertion and predicate behind every proof before relying on the claim.
-   Run `kt_prove` with tokens (shell: `kt prove --root ROOT TOKEN`). Missing lifecycle state defaults to green;
+   Run `knowledgetrees.prove` with tokens (shell: `kt prove --root ROOT TOKEN`). Missing lifecycle state defaults to green;
    specs, plans, procedures, opinions, and other non-verifiable content are not
    yellow merely because they lack manual `checked_at`. Green may be used. Yellow is a warning that
    prohibits relying on the contents until re-verification; once you have verified the whole leaf,
-   `kt_renew` confirms it. Brown means the tree is busted and triggers an incident:
+   `knowledgetrees.renew` confirms it. Brown means the tree is busted and triggers an incident:
    stop all other work, immediately report the brown leaf to the user as priority
    one (including as the first startup response when no task was supplied), diagnose
    the mismatch, and remediate and re-check it. Ask the user if safe remediation
@@ -52,7 +52,7 @@ architecture answer; smallness and source visibility are not exemptions.
    explicitly permits ignoring that specific brown status.
 4. If `kt` does not find the information, you MUST determine whether a leaf exists.
    Retry distinctive keywords and synonyms, then try plausible sentence paths
-   from known orientation routes with `kt_read`. List only the nearest existing
+   from known orientation routes with `knowledgetrees.read`. List only the nearest existing
    parent and descend or backtrack incrementally; a guessed path is not evidence.
    Start under `how/`, `what/`, `where/`, or `why/`; use `when/` when present.
    Only after this, use bounded listing/content search in the relevant branch. Recursive

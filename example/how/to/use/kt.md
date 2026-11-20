@@ -1,9 +1,9 @@
 ---
 status: green
-revised_at: "2026-11-20T14:03:37+11:00"
+revised_at: "2026-11-21T01:05:19+11:00"
 ---
 
-This is the shell reference for `kt`. When you have the `kt_*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `kt_rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
+This is the shell reference for `kt`. When you have the `knowledgetrees.*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
 
 ## Success output policy
 
@@ -30,7 +30,7 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   `kt prove --global`; an exact local tree without `where/am/i.md` is noted and still
   proved. If no accessible ancestor orientation is available, it falls back to the
   global orientation. It fails only when the global
-  procedure is unreachable, access needs approval, or the final proof check is brown. Prefer the `kt_info` tool; from the shell, run it directly and consume all output;
+  procedure is unreachable, access needs approval, or the final proof check is brown. Prefer the `knowledgetrees.info` tool; from the shell, run it directly and consume all output;
   never pipe it through `head`, `tail`, a pager, a filter, or any command that
   truncates or partially captures it. Direct initialization is incomplete unless
   the final proof summary is displayed. `kt info --no-prove` omits proof execution for startup-context
@@ -67,7 +67,7 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   including similarly named leaves, remain eligible. `kt status` and `kt prove`
   still inspect exempt leaves normally.
 
-- Inlining: standalone `![[address]]` lines expand in marked regions, with access checks and cycle protection. `kt_read(raw=true)` or `kt open --raw` reads source. `kt open --json` returns source, rendering, owner revision and imported revisions. Rewrite source and preserve directives. Checks, proofs, audits, growth and search never expand references. Syntax, limits and move safety: `how/to/inline/knowledge/leaves.md`.
+- Inlining: standalone `![[address]]` lines expand in marked regions, with access checks and cycle protection. `knowledgetrees.read(raw=true)` or `kt open --raw` reads source. `kt open --json` returns source, rendering, owner revision and imported revisions; `--refs N` appends referenced leaves (`how/to/read/a/leaf/with/its/references.md`). Rewrite source and preserve directives. Checks, proofs, audits, growth and search never expand references. Syntax, limits and move safety: `how/to/inline/knowledge/leaves.md`.
 - Read: copy a returned address exactly into `kt open ADDRESS` (add `--lean`, as in `kt --lean open ADDRESS`, for the tools' output: answer body only, with a notice leading yellow or brown leaves; `--lean` also works on question lookups, `find`, and `info`). `local:PATH`
   selects only the current project; `global:PATH` selects only global knowledge.
   A qualified read never falls back to another root. General kt procedures normally
@@ -101,7 +101,7 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   also silent by default; `--print-revision` returns their committed hash on stdout. Dry-run shows the diff and failures report diagnostics. Accuracy and
   preservation remain agent obligations.
   Growth beyond 500 body words exits 5 once; beyond 1,000 twice; beyond 2,000 three times. Rejections preserve the answer and hash; review concern boundaries before retrying; split mixed scope using `what/determines/the/right/size/of/a/knowledge/leaf.md`. A short or shorter answer passes immediately; otherwise the next changed answer may pass after the bounded rejections. Counters persist across calls; previews and no-ops consume no bounces. `--force` skips these rejections for scripts copying generated leaves from a source of truth; it is CLI-only. See `how/to/rewrite/a/knowledge/leaf.md` for storage and counting details.
-- Renew: `kt renew ADDRESS HASH` (tool `kt_renew`) records `checked_at` for the complete
+- Renew: `kt renew ADDRESS HASH` (tool `knowledgetrees.renew`) records `checked_at` for the complete
   answer read at HASH, clears any brown, then re-runs that leaf's own proofs and leaves it green; exit 1 means a proof failed and it is brown. It is the only manual way to raise a status.
 - Help: `kt COMMAND --help` describes options for that command. Options do not
   automatically transfer between commands. `kt open` takes an address, not `--root`.
@@ -177,7 +177,7 @@ The installer puts the script in the global `.tools/kt` and links `~/.local/bin/
 
 ## MCP tools
 
-When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `kt_read` and exact `kt_lookup` hits return the whole answer and revision. `kt_rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `kt_audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `kt_add`, `kt_prove`, `kt_status`, and `kt_audit` accept any approved root directly. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; absent a broader request, the agent confirms the least sufficient scope, normally project. Direct policy changes and the permissions bypass remain terminal-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
+When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` accept any approved root directly. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; absent a broader request, the agent confirms the least sufficient scope, normally project. Direct policy changes and the permissions bypass remain terminal-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
 
 ## Persistent access settings
 

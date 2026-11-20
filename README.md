@@ -133,18 +133,19 @@ retrieved separately and composed for the task.
 
 When MCP tools are available, agents use them in preference to the shell. The
 server delegates knowledge semantics to the CLI, keeping access, revisions,
-lifecycle, and proofs consistent. MCP names may carry a harness prefix such as
-`mcp__knowledgetrees__kt_lookup`.
+lifecycle, and proofs consistent. Tool names are plain (`read`, `rewrite`); each
+harness adds its own server prefix, such as `mcp__knowledgetrees__read` or
+`knowledgetrees_read`, so this guide writes them `knowledgetrees.read`.
 
 | Job | Tools |
 | --- | --- |
-| Find | `kt_lookup`, `kt_find`, `kt_grep`, `kt_dict`, `kt_roots` |
-| Read | `kt_read`, `kt_info` |
-| Change | `kt_add`, `kt_rewrite`, `kt_undo`, `kt_rm`, `kt_mv`, `kt_combine`, `kt_init`, `kt_register` |
-| Check | `kt_renew`, `kt_prove`, `kt_status`, `kt_audit` |
-| Access | `kt_access_status`, `kt_access_request`, `kt_access_confirm`, `kt_access_revoke` |
+| Find | `knowledgetrees.lookup`, `knowledgetrees.find`, `knowledgetrees.grep`, `knowledgetrees.dict`, `knowledgetrees.roots` |
+| Read | `knowledgetrees.read`, `knowledgetrees.info` |
+| Change | `knowledgetrees.add`, `knowledgetrees.rewrite`, `knowledgetrees.undo`, `knowledgetrees.rm`, `knowledgetrees.mv`, `knowledgetrees.combine`, `knowledgetrees.init`, `knowledgetrees.register` |
+| Check | `knowledgetrees.renew`, `knowledgetrees.prove`, `knowledgetrees.status`, `knowledgetrees.audit` |
+| Access | `knowledgetrees.access_status`, `knowledgetrees.access_request`, `knowledgetrees.access_confirm`, `knowledgetrees.access_revoke` |
 
-`kt_add`, `kt_prove`, `kt_status`, and `kt_audit` can target an approved root
+`knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` can target an approved root
 directly. Useful discovery, inspection, and access results include structured
 content. Four MCP prompts—`frontier_review`, `garden`, `verify_leaf`, and
 `revoke_access`—appear as slash commands where supported.
@@ -164,8 +165,12 @@ inserts another leaf when read:
 ```
 
 Inserts have visible source/revision boundaries and circular-reference protection.
-Ordinary Markdown links and `[[address]]` references stay unexpanded. Tool reads
-also return structured `source` for editing; `kt_read(raw=true)` or `kt open --raw`
+Ordinary Markdown links and `[[address]]` references stay unexpanded unless a
+reader asks for them: `knowledgetrees.read(refs=1)` or `kt open --refs 1` appends
+each referenced leaf whole after the answer, nearest first and once each, until a
+byte budget (default 200 KiB) is spent, then lists the remaining addresses. See
+[reading with references](example/how/to/read/a/leaf/with/its/references.md). Tool reads
+also return structured `source` for editing; `knowledgetrees.read(raw=true)` or `kt open --raw`
 skips expansion. The owner's revision hashes stored bytes. Checks, proofs, audits,
 growth and search inspect stored source without following references.
 
@@ -186,7 +191,7 @@ reset when its committed revision changes. Dry runs, unchanged no-ops, and
 metadata-only changes consume no attempts. Length is a pressure signal, not a
 diagnosis of stale knowledge.
 
-`kt_rewrite` replaces the complete answer using the SHA-256 revision from a whole
+`knowledgetrees.rewrite` replaces the complete answer using the SHA-256 revision from a whole
 read or successful rewrite. It can also set or clear expiry and verifiability
 metadata. The old answer is material to reconsider, not a template to extend.
 Stale revisions fail under the write lock. Successful rewrites return a diff and
@@ -194,7 +199,7 @@ committed `Revision: HASH`, including no-ops; reuse it for the next rewrite
 without rereading. A conflict requires a fresh read and merge. Dry runs return
 only a preview.
 
-`kt_renew` attests that the **whole answer** was checked against current evidence
+`knowledgetrees.renew` attests that the **whole answer** was checked against current evidence
 and reruns its proofs. It requires a whole read or successful rewrite in that MCP
 session, with no intervening change. A known hash alone is not that attestation.
 See [MCP design and limits](example/how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md).
@@ -239,7 +244,7 @@ expiry to durable architecture, rationale, specifications, or plans. Supply answ
 bodies to add/rewrite; the tools manage metadata.
 
 A normal CLI proof run stamps lifecycle status and only lowers it. MCP
-`kt_prove` is read-only unless `stamp: true`; CLI `--no-stamp` also preserves
+`knowledgetrees.prove` is read-only unless `stamp: true`; CLI `--no-stamp` also preserves
 bytes. Manual renewal is the way back up, with one reviewed exception:
 `verifiable: true` asserts that the leaf contains only concrete facts and every
 claim is covered by its proofs. Such a leaf needs at least one proof; all proofs
@@ -279,7 +284,7 @@ complete output.
 | Copilot CLI | `sessionStart` | `agentStop` |
 
 Resume, clear, and compaction refresh startup context where supported. Above
-9,500 bytes, Claude Code receives an instruction to call `kt_info` directly
+9,500 bytes, Claude Code receives an instruction to call `knowledgetrees.info` directly
 instead of oversized injected context; `KT_HOOK_CONTEXT_LIMIT` tunes that
 threshold. Accessible ancestor orientations provide context without adding those
 trees as lookup roots or widening access.
@@ -334,7 +339,7 @@ remain input aliases. Registration does not grant access. Wider roots default to
 `ask`; ordinary restricted roots withhold leaf content. `force-private` also
 hides root identity outside exact local scope and overrides grants and bypass.
 
-When access is needed, `kt_access_request` names the resolved root, project,
+When access is needed, `knowledgetrees.access_request` names the resolved root, project,
 reason, and available scopes in a harness elicitation prompt. Temporary session
 scope is offered only with a stable harness session identity; other choices cover
 the current directory, its descendants, or everywhere. The user chooses; the
@@ -344,7 +349,7 @@ Some clients return decline, cancel, or an error without showing a prompt. The
 server reports the client action, changes nothing, and returns a bound one-time
 pending request. It does not assume the user refused. Explicit conversational
 authorization for that exact root and scope lets the agent complete it through
-`kt_access_confirm`. A direct, unambiguous instruction such as “read and grant
+`knowledgetrees.access_confirm`. A direct, unambiguous instruction such as “read and grant
 yourself access to the shared tree” supplies authorization once kt resolves the
 named root. Unless broader access was requested, use the least sufficient scope,
 normally project, without repeated clarification. Ambiguous roots or scopes need
@@ -352,8 +357,8 @@ clarification. A failed prompt alone grants nothing, and an actual user refusal
 must be respected.
 
 Pending requests cannot switch roots or projects or be reused. Deny and
-force-private cannot be overridden through these MCP tools. `kt_access_status`
-explains effective access; `kt_access_revoke` removes session or current-project
+force-private cannot be overridden through these MCP tools. `knowledgetrees.access_status`
+explains effective access; `knowledgetrees.access_revoke` removes session or current-project
 access directly and asks before wider changes. Stale approvals are pruned when a
 tree disappears, so a replacement needs fresh authorization.
 
@@ -463,7 +468,7 @@ The suites cover retrieval, access and privacy, grants and bypass, rewrite and
 other leaf mutations, metadata and lifecycle, proof evaluation, structural audit,
 MCP schemas/results/elicitation, hooks, and isolated-home installation. Installer
 checks cover preservation, idempotence, conflict refusal, hardlink identity, and
-configuration merges. Use `kt_prove` for approved local/example roots and inspect
+configuration merges. Use `knowledgetrees.prove` for approved local/example roots and inspect
 audit signals as part of semantic review. Code and its owning project knowledge
 change together; green tests alone do not establish a current tree.
 

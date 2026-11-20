@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-20T14:03:24+11:00"
+revised_at: "2026-11-21T01:03:37+11:00"
 name: "knowledgetrees-maintenance"
 description: "Use for proof checks, root setup, stale knowledge, and task completion; bring affected trees to the current frontier and keep the plan to remaining steps."
 ---
@@ -27,7 +27,7 @@ failure at that time. Green includes proof-free leaves and does not certify curr
 prose, consistency between leaves, or proof coverage. Even `verifiable: true`
 relies on an author-reviewed coverage assertion and faithful predicates.
 
-After a behavior or policy change, build an explicit affected-owner inventory before editing: narrow implementation leaves, broader procedures and policy, the central `how/to/use/knowledgetrees.md`, repository spec and plan, orientation when its routes changed, public example, README and CLI help, startup payloads, generated copies, and installed guidance. Search both directions: use `kt_grep` and repository search for distinctive old claims, counts, tool lists, fallbacks, and limitations, and also search for the new behavior to find partial presentations. Read every relevant hit in context and compare meaning, not just matching strings. Repair all owners, refresh generated and installed guidance, then repeat the negative searches. Run tests, proofs, and instruction-sync only after that semantic pass. Do not report a change as destaled or complete while any affected owner is unchecked, contradictory, or still describes superseded behavior. This is an affected-scope change gate, not a startup inventory of unrelated roots.
+After a behavior or policy change, build an explicit affected-owner inventory before editing: narrow implementation leaves, broader procedures and policy, the central `how/to/use/knowledgetrees.md`, repository spec and plan, orientation when its routes changed, public example, README and CLI help, startup payloads, generated copies, and installed guidance. Search both directions: use `knowledgetrees.grep` and repository search for distinctive old claims, counts, tool lists, fallbacks, and limitations, and also search for the new behavior to find partial presentations. Read every relevant hit in context and compare meaning, not just matching strings. Repair all owners, refresh generated and installed guidance, then repeat the negative searches. Run tests, proofs, and instruction-sync only after that semantic pass. Do not report a change as destaled or complete while any affected owner is unchecked, contradictory, or still describes superseded behavior. This is an affected-scope change gate, not a startup inventory of unrelated roots.
 
 ## Establish and orient active roots
 
@@ -78,7 +78,7 @@ infrastructure directory `.tools/`; scripts otherwise belong outside the tree.
 
 ## Proof checks and falsification
 
-Call `kt_prove` (shell fallback: `kt prove`), which runs the proof engine built into the installed kt CLI. Prefer its `root` argument and exact path-component tokens for scoped checks; omit `stamp` for a read-only sweep.
+Call `knowledgetrees.prove` (shell fallback: `kt prove`), which runs the proof engine built into the installed kt CLI. Prefer its `root` argument and exact path-component tokens for scoped checks; omit `stamp` for a read-only sweep.
 Use `--root ROOT` for an explicit root. ROOT is the exact allowed knowledge-tree directory shown by `kt roots` (normally PROJECT/.knowledge), not the containing repository directory. If a mistaken repository path returns access-required, correct it to the already allowed tree root; do not grant access to a new root merely to repair that argument. Startup requires no separate proof sweep; consume any existing `kt info` proof result. Do not enumerate or sweep every accessible
 root at startup; broader answers are checked when needed. Supplied orientation
 content need not be reread. Before consequential use, after proof changes, when
@@ -96,16 +96,16 @@ structure does too. Lifecycle-status writes preserve hardlink identity;
 root-qualified leaf paths. Leaves are green by default, including non-verifiable
 specifications, plans, procedures, and opinions, and adding or editing a leaf keeps
 its status. Proof evaluation only lowers a status: elapsed expiry makes a leaf yellow
-pending manual review, and it stays yellow until `kt_renew`, except when all declared
+pending manual review, and it stays yellow until `knowledgetrees.renew`, except when all declared
 proofs pass on a `verifiable: true` leaf. The coverage
 claim and predicates still require agent judgment. Do not rely on a
 currently yellow leaf until re-verification.
 Brown is falsified, malformed, or proof-failing and makes `kt prove` fail because
 the tree is busted.
 Normal evaluation persists `status: green|yellow|brown` in front matter.
-`kt_renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` only after manual review and re-evaluates the leaf.
+`knowledgetrees.renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` only after manual review and re-evaluates the leaf.
 `--no-stamp` is read-only. Content rewrites refresh `revised_at` and keep the
-status. Manual review (`kt_renew`) is needed to renew expiry, clear a yellow mark,
+status. Manual review (`knowledgetrees.renew`) is needed to renew expiry, clear a yellow mark,
 or clear unflagged sticky brown status.
 
 A brown leaf or failed proof check is a mandatory stop condition. The agent may do
@@ -119,7 +119,7 @@ only the work needed to reconcile it and must perform these steps in order:
    answer, its claim-to-proof relationship, the predicate, and current evidence.
 3. Choose and carry out the safest remediation within authority. Normally, correct
    the leaf's current content or a faulty proof, preserve still-valid claims, review
-   the whole leaf independently, use `kt_renew` when needed to clear sticky brown,
+   the whole leaf independently, use `knowledgetrees.renew` when needed to clear sticky brown,
    and rerun the check until the leaf is no longer brown. If the cause remains
    unresolved, repair would be unsafe or unauthorized, or the failure exposes a
    materially bad situation, report the findings and ask the user for guidance.
@@ -152,7 +152,7 @@ before adding an answer or creating a proof. Hook behavior is explained in
 `how/to/use/knowledgetree/hooks.md`: a turn-end hook asks for a maintenance pass with
 this procedure, at most once per five minutes per session, unless the turn already
 maintained the tree. That reminder does not replace agent
-judgment. Run `kt_audit` on affected roots; inspections use stored source without following inlines. It skips core kt operating-instruction paths (listed in `how/to/use/kt.md`) in every root; status and proofs still inspect those leaves. For other leaves: bodies over 1,000 words are suspect and
+judgment. Run `knowledgetrees.audit` on affected roots; inspections use stored source without following inlines. It skips core kt operating-instruction paths (listed in `how/to/use/kt.md`) in every root; status and proofs still inspect those leaves. For other leaves: bodies over 1,000 words are suspect and
 bodies containing six or more date-shaped strings are quite-suspect. These are inspection signals only; they never
 change lifecycle status or justify a mechanical rewrite. Dates are expected in some
 current operational answers, including machine state, schedules, queues, event records,
@@ -171,7 +171,7 @@ Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,0
 Dry runs and metadata-only or unchanged writes do not consume bounce attempts. See `how/to/rewrite/a/knowledge/leaf.md` for counter persistence and CLI/MCP error semantics.
 
 Have the original contents in context before editing a leaf. Full reads are always
-complete and return the revision hash; partial reads do not exist. Use `kt_rewrite`
+complete and return the revision hash; partial reads do not exist. Use `knowledgetrees.rewrite`
 to advance the owner with that hash, or in the shell use kt rewrite ADDRESS HASH BODY. Supply the complete current answer only; re-derive it from evidence instead of extending the old body. Keep leaves short enough to rewrite whole. Use `--expires-at`, `--expires-every`, or `--verifiable` to set
 optional metadata; `--no-expiry` or `--no-verifiable` to clear it. The required
 hash rejects changed contents; reread and merge on conflict. Preserve concurrent
@@ -192,7 +192,7 @@ Before finishing, complete the current-truth consistency gate for affected behav
 
 ## Remove, move, and coalesce leaves
 
-Read each source with `kt_read`. Use `kt_rm` and `kt_mv` with the returned Revision hash. Use `kt_combine` with an ordered address/revision object for every source and a destination revision when replacing an existing destination; it detects aliases of the same source. The shell commands remain fallbacks:
+Read each source with `knowledgetrees.read`. Use `knowledgetrees.rm` and `knowledgetrees.mv` with the returned Revision hash. Use `knowledgetrees.combine` with an ordered address/revision object for every source and a destination revision when replacing an existing destination; it detects aliases of the same source. The shell commands remain fallbacks:
 
 ```sh
 kt rm local:what/is/old.md --expect HASH --dry-run

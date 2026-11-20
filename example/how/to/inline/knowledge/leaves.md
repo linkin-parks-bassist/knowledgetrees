@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T15:41:57+11:00"
+revised_at: "2026-11-21T01:04:34+11:00"
 ---
 
 Compose answers by inlining focused canonical owners. Short stored sources reuse current answers with visible owner/revision provenance; ordinary links suit optional detail.
@@ -14,13 +14,13 @@ Shared procedure:
 
 The address must end in `.md`. An unqualified path is relative to the containing knowledge root. `local:` and `project:` also mean that containing root, including inside a leaf read from another tree. `global:` selects the global root; registered root names and canonical root-directory qualifiers select other roots. Root escape (`..`), absolute leaf paths, fragments and title aliases are unsupported. Access checks apply at every hop; expansion never grants access or searches another root for a missing target.
 
-Ordinary Markdown links and plain `[[address]]` references remain unexpanded. Inline directives embedded in prose, fenced code examples, indented code and HTML comments remain literal.
+Ordinary Markdown links and plain `[[address]]` references remain unexpanded unless a reader asks for them: `how/to/read/a/leaf/with/its/references.md`. Inline directives embedded in prose, fenced code examples, indented code and HTML comments remain literal.
 
 ## Reading and editing
 
-`kt_read`, exact `kt_lookup`, `kt open`, and startup presentations expand directives recursively. Each inserted region visibly identifies its source and revision between begin/end markers, retaining the original directive. Imported verification notices belong to the imported leaf. A recursion stack checks file identity, including hardlink aliases: a circular edge receives a clear stopped-reference marker while repeated sibling references expand normally. Missing, unreadable or inaccessible targets receive an unavailable marker without disclosing their contents. Invalid targets receive an invalid-address marker.
+`knowledgetrees.read`, exact `knowledgetrees.lookup`, `kt open`, and startup presentations expand directives recursively. Each inserted region visibly identifies its source and revision between begin/end markers, retaining the original directive. Imported verification notices belong to the imported leaf. A recursion stack checks file identity, including hardlink aliases: a circular edge receives a clear stopped-reference marker while repeated sibling references expand normally. Missing, unreadable or inaccessible targets receive an unavailable marker without disclosing their contents. Invalid targets receive an invalid-address marker.
 
-`kt_read` returns structured `source`, `rendered`, `revision`, `address` and `inlines`; `source` is the editable unexpanded answer. Use `kt_read(raw=true)` or `kt open --raw` to read without expansion. `kt open --json` supplies the same structured fields. The final owner revision hashes stored bytes, independent of imported revisions. Rewrite and undo use source; generated inline-region markers are rejected on creation/rewrite. Renewal attests only to the owning source. Inline targets require their own reads and verification.
+`knowledgetrees.read` returns structured `source`, `rendered`, `revision`, `address` and `inlines`; `source` is the editable unexpanded answer. Use `knowledgetrees.read(raw=true)` or `kt open --raw` to read without expansion. `kt open --json` supplies the same structured fields. The final owner revision hashes stored bytes, independent of imported revisions. Rewrite and undo use source; generated inline-region markers are rejected on creation/rewrite. Renewal attests only to the owning source. Inline targets require their own reads and verification.
 
 Expansion fails explicitly beyond 32 nested edges, 128 directives, or a 4 MiB expansion budget; it never silently truncates. A raw whole read remains available.
 

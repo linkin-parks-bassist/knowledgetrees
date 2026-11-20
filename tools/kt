@@ -296,7 +296,7 @@ def require_root(root, label=None):
         if policy == "force-private":
             raise AccessRequired("kt: requested root is unavailable")
         name = root_identity(root)
-        message = f"kt: root {name!r} is denied" if policy == "deny" else f"kt: root {name!r} requires approval; ask the user with the kt_access_request tool if you have it, otherwise have them run in their terminal: kt access {shlex.quote(name)} allow --scope project"
+        message = f"kt: root {name!r} is denied" if policy == "deny" else f"kt: root {name!r} requires approval; ask the user with the knowledgetrees.access_request tool if you have it, otherwise have them run in their terminal: kt access {shlex.quote(name)} allow --scope project"
         raise AccessRequired(message)
 
 
@@ -946,13 +946,13 @@ def lean_leaf(text, address):
     state, kind, detail = leaf_health(text, datetime.now(timezone.utc))
     notice = ""
     if kind == "malformed":
-        notice = f"kt: BROWN leaf {address} has malformed metadata ({detail}). STOP: report it to the user, diagnose and repair it (kt_rewrite), then kt_prove before other work."
+        notice = f"kt: BROWN leaf {address} has malformed metadata ({detail}). STOP: report it to the user, diagnose and repair it (knowledgetrees.rewrite), then knowledgetrees.prove before other work."
     elif kind == "falsified":
-        notice = f"kt: BROWN leaf {address}: a proof failed or it was falsified. STOP: report it to the user, diagnose and repair it (kt_rewrite), then kt_prove before other work."
+        notice = f"kt: BROWN leaf {address}: a proof failed or it was falsified. STOP: report it to the user, diagnose and repair it (knowledgetrees.rewrite), then knowledgetrees.prove before other work."
     elif kind:
         why = f"is due for re-verification ({detail})" if kind == "due" else "is marked for re-verification"
         notice = (f"kt: yellow leaf {address} {why}. Verify every claim against current evidence before relying on it, "
-                  "then confirm with kt_renew (kt renew ADDRESS HASH) or repair it with kt_rewrite.")
+                  "then confirm with knowledgetrees.renew (kt renew ADDRESS HASH) or repair it with knowledgetrees.rewrite.")
     body = leaf_parts(text)[1].lstrip("\n")
     return (notice + "\n\n" if notice else "") + body
 
@@ -1247,8 +1247,9 @@ INLINE_MAX_BYTES = 4 * 1024 * 1024
 
 
 def reject_rendered_inlines(body):
-    if any(line.startswith(INLINE_START) or line == INLINE_END for line in body.splitlines()):
-        raise ValueError("generated inline regions cannot be stored; rewrite the unexpanded source (kt_read raw=true or open --raw)")
+    if any(line.startswith(INLINE_START) or line in (INLINE_END, "<!-- kt:refs begin -->", "<!-- kt:refs end -->")
+           for line in body.splitlines()):
+        raise ValueError("generated inline regions cannot be stored; rewrite the unexpanded source (knowledgetrees.read raw=true or open --raw)")
 
 
 def inline_owner(path):
@@ -1371,10 +1372,145 @@ def render_leaf(path, text, lean=True, stack=(), state=None):
     return prefix + (expanded.lstrip("\n") if lean else expanded), state["inlines"]
 
 
-def open_leaf(value, raw=False, json_output=False):
+REFS_START = "<!-- kt:refs begin -->"
+REFS_END = "<!-- kt:refs end -->"
+REFS_MAX_DEPTH = 8
+REFS_DEFAULT_BUDGET = 200 * 1024
+REFS_MAX_BUDGET = 1024 * 1024
+# Any token naming a .md leaf: [[wikilinks]], Markdown link targets, backtick spans and bare prose paths.
+# Only tokens that resolve to an accessible leaf count as references.
+REFERENCE_TOKEN = re.compile(r"(?<![\w/.:-])((?:[A-Za-z][\w-]*:)?[\w-][\w.-]*(?:/[\w.-]+)*\.md)(?![\w/-])")
+
+
+def leaf_references(path, body):
+    """Accessible leaves a stored body names outside code, comments and inline directives, in order."""
+    directives = {index for index, _ in inline_directives(body)}
+    prose = {index for index, _ in prose_lines(body)}
+    found = []
+    for index, line in enumerate(body.splitlines()):
+        if index in directives or index not in prose:
+            continue
+        for token in REFERENCE_TOKEN.findall(line):
+            try:
+                target = inline_target(token, path)
+            except (AccessRequired, ValueError):
+                continue
+            if target.is_file() and leaf_allowed(target) and target not in found:
+                found.append(target)
+    return found
+
+
+def prose_lines(body):
+    """Yield (index, line) for lines outside fenced/indented code and HTML comments."""
+    fence = None
+    comment = False
+    for index, line in enumerate(body.splitlines()):
+        stripped = line.lstrip(" ")
+        if len(line) - len(stripped) >= 4 and not fence:
+            continue
+        marker = re.match(r"(`{3,}|~{3,})(.*)$", stripped)
+        if fence:
+            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+                fence = None
+            continue
+        if comment:
+            comment = "-->" not in line
+            continue
+        if "<!--" in line:
+            comment = "-->" not in line.split("<!--", 1)[1]
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        yield index, line
+
+
+def expand_references(path, text, inlines, depth, budget):
+    """Append whole referenced leaves breadth-first, nearest first, each once, until the byte budget is spent."""
+    seen = {path.resolve()}
+    for item in inlines:
+        try:
+            seen.add(resolve_leaf(item["address"]).resolve())
+        except (AccessRequired, ValueError):
+            pass
+    # References in inlined owners are part of the assembled answer, so they count at depth 1 too.
+    sources = [(path, leaf_parts(text)[1])]
+    for target in sorted(seen - {path.resolve()}):
+        try:
+            sources.append((target, leaf_parts(target.read_text(encoding="utf-8"))[1]))
+        except (OSError, UnicodeError):
+            pass
+    frontier = []
+    for owner, body in sources:
+        for target in leaf_references(owner, body):
+            if target not in seen and target not in frontier:
+                frontier.append(target)
+    included, omitted, sections, used = [], [], [], 0
+    for level in range(1, depth + 1):
+        following = []
+        for target in frontier:
+            seen.add(target)
+            if omitted:
+                omitted.append(inline_address(target))
+                continue
+            try:
+                data = target.read_bytes()
+                rendered, nested = render_leaf(target, data.decode("utf-8"))
+            except (OSError, UnicodeError, ValueError, AccessRequired):
+                continue
+            address, digest = inline_address(target), revision(data)
+            section = (INLINE_START + address + " revision=" + digest + " -->\n[Begin reference: " + address +
+                       "; revision=" + digest + "; depth=" + str(level) + "]\n" + rendered.rstrip("\n") +
+                       "\n[End reference: " + address + "]\n" + INLINE_END + "\n")
+            size = len(section.encode("utf-8"))
+            if used + size > budget:
+                omitted.append(address)
+                continue
+            used += size
+            sections.append(section)
+            included.append({"address": address, "revision": digest, "depth": level})
+            if level < depth:
+                for item in nested:
+                    try:
+                        seen.add(resolve_leaf(item["address"]).resolve())
+                    except (AccessRequired, ValueError):
+                        pass
+                for reference in leaf_references(target, leaf_parts(data.decode("utf-8"))[1]):
+                    if reference not in seen and reference not in following and reference not in frontier:
+                        following.append(reference)
+        if omitted or not following:
+            break
+        frontier = following
+    if not included and not omitted:
+        return "", included, omitted
+    header = (f"[Referenced leaves: depth {depth}; {len(included)} included"
+              + (f", {len(omitted)} omitted by the {budget}-byte budget" if omitted else "") + "]\n")
+    footer = ("[Omitted by budget, read separately if needed: " + ", ".join(omitted) + "]\n") if omitted else ""
+    return "\n" + REFS_START + "\n" + header + "".join(sections) + footer + REFS_END + "\n", included, omitted
+
+
+def open_leaf(value, raw=False, json_output=False, refs=0, budget=REFS_DEFAULT_BUDGET):
+    if refs and raw:
+        raise ValueError("--refs expands references and cannot be combined with --raw")
+    if not 0 <= refs <= REFS_MAX_DEPTH:
+        raise ValueError(f"--refs must be between 0 and {REFS_MAX_DEPTH}")
+    if not 1 <= budget <= REFS_MAX_BUDGET:
+        raise ValueError(f"--refs-budget must be between 1 and {REFS_MAX_BUDGET} bytes")
     path = resolve_leaf(value)
     data = path.read_bytes()
     text = data.decode("utf-8")
+    if refs:
+        rendered, inlines = render_leaf(path, text, lean=LEAN or json_output)
+        appendix, included, omitted = expand_references(path, text, inlines, refs, budget)
+        rendered = rendered.rstrip("\n") + "\n" + appendix if appendix else rendered
+        if json_output:
+            print(json.dumps({"address": leaf_address(path), "stored": text, "source": leaf_parts(text)[1],
+                              "rendered": rendered, "revision": revision(data), "inlines": inlines,
+                              "references": included, "omitted": omitted}))
+            return 0
+        print(f"Revision: {revision(data)}", file=sys.stderr)
+        write_stdout(rendered)
+        return 0
     if json_output:
         rendered, inlines = (lean_leaf(text, leaf_address(path)), []) if raw else render_leaf(path, text)
         print(json.dumps({"address": leaf_address(path), "stored": text, "source": leaf_parts(text)[1],
@@ -1512,7 +1648,7 @@ def rewrite_growth_guard(snapshot, prior_body, replacement):
         "content and make sure the complete answer contains only the frontier of knowledge "
         "at the time of writing. Preserve still-valid knowledge. Review concern boundaries before retrying. Split "
         "mixed concerns when their questions, owners, or review lifecycles differ; trimming alone cannot "
-        "repair mixed scope. Establish focused destination answers with kt_add or kt_rewrite, then rewrite "
+        "repair mixed scope. Establish focused destination answers with knowledgetrees.add or knowledgetrees.rewrite, then rewrite "
         "the source with links and update affected routes. Keep each claim with its evidence and qualifications. A short answer (at most 500 words) "
         "or an answer shorter than the current body is accepted immediately. Otherwise, "
         "reconsider the whole answer before retrying; growth is accepted after these bounded rejections.")
@@ -2561,7 +2697,7 @@ def prove(arguments):
 # CLI argument schema and command dispatch.
 
 def open_command(args):
-    return open_leaf(args.path, raw=args.raw, json_output=args.json)
+    return open_leaf(args.path, raw=args.raw, json_output=args.json, refs=args.refs, budget=args.refs_budget)
 
 
 def print_info(args):
@@ -2687,6 +2823,10 @@ def command_parser():
     opening.set_defaults(handler=open_command)
     opening.add_argument("--raw", action="store_true", help="read stored source without expanding inline references")
     opening.add_argument("--json", action="store_true", help="return source, rendered answer, revision and inline dependencies")
+    opening.add_argument("--refs", type=int, default=0, metavar="DEPTH",
+                         help=f"also append whole referenced leaves to DEPTH hops (1-{REFS_MAX_DEPTH}), nearest first, each once")
+    opening.add_argument("--refs-budget", type=int, default=REFS_DEFAULT_BUDGET, metavar="BYTES",
+                         help=f"stop adding referenced leaves past this many bytes and list the rest (default {REFS_DEFAULT_BUDGET}, max {REFS_MAX_BUDGET})")
     opening.add_argument("path", help="local:path, global:path, ROOT:path (registered root), or absolute .md path; project: aliases local:")
     vocabulary = commands.add_parser("dict", help="print useful final-two leaf-path segments from accessible roots")
     vocabulary.set_defaults(handler=dictionary)

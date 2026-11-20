@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-20T14:03:18+11:00"
+revised_at: "2026-11-21T01:04:35+11:00"
 ---
 
 Install startup context and turn-end maintenance reminders with the knowledge-tree
@@ -41,9 +41,9 @@ diagnosed before the tree is trusted.
 
 Claude Code caps injected hook context near 10,000 characters. Above 9,500 bytes
 (configurable with `KT_HOOK_CONTEXT_LIMIT`), its startup hook tells the agent to
-call `kt_info` or run `kt info` without tools and consume the complete output. Other
+call `knowledgetrees.info` or run `kt info` without tools and consume the complete output. Other
 harnesses receive the full injection. Codex startup text also reminds agents that
-MCP tool names may be prefixed `mcp__knowledgetrees__kt_`.
+MCP tool names may carry a `mcp__knowledgetrees__` prefix.
 
 ## Turn-end maintenance
 
@@ -52,7 +52,7 @@ When an agent finishes a turn, Claude Code and Codex `Stop`, Copilot CLI
 `knowledgetrees-maintenance` skill for each tree touched by the work, user direction,
 or decisions since the last pass, bring affected trees to the frontier of relevant
 knowledge, recompute changed answers, establish missing current answers (including
-user guidance), inspect `kt_audit` signals without treating them as diagnoses, and
+user guidance), inspect `knowledgetrees.audit` signals without treating them as diagnoses, and
 remove superseded facts; if nothing
 changed, say so in one line and finish.
 
@@ -76,8 +76,8 @@ A turn gets no reminder when either of these holds:
   reminder is old. Skipped turns are covered by the next reminder, which asks about
   everything since the last pass. Direction-only turns with no tool calls are still
   reminded, because user guidance often belongs in a leaf.
-- **Already maintained:** the turn wrote the tree (a `kt_rewrite`,
-  `kt_add`, `kt_rm`, `kt_mv`, `kt_combine`, `kt_renew`, or `kt_undo` call under any
+- **Already maintained:** the turn wrote the tree (a `knowledgetrees.rewrite`,
+  `knowledgetrees.add`, `knowledgetrees.rm`, `knowledgetrees.mv`, `knowledgetrees.combine`, `knowledgetrees.renew`, or `knowledgetrees.undo` call under any
   MCP prefix, or a `kt rewrite|add|rm|mv|combine|renew` shell command) and made no
   code edit afterward (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, OpenCode
   `edit`/`write`/`patch`/`multiedit`, or an `apply_patch` patch). Shell commands and

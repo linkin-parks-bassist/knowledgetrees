@@ -217,4 +217,42 @@ with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
         finally:
             os.chdir(previous)
 
+    # --refs appends whole referenced leaves after the answer: nearest first, each once, budgeted.
+    write('how/to/near.md', 'NEAR. Then `how/to/far.md` and [[how/to/hub.md]].\n')
+    write('how/to/far.md', 'FAR. Deeper: how/to/deepest.md\n')
+    write('how/to/deepest.md', 'DEEPEST.\n')
+    write('how/to/inlined.md', 'INLINED. Cites how/to/via-inline.md\n')
+    write('how/to/via-inline.md', 'VIA INLINE.\n')
+    write('how/to/secret.md', 'SECRET.\n', private)
+    hub = write('how/to/hub.md', 'HUB cites [near](how/to/near.md), how/to/near.md again, '
+                'private:how/to/secret.md, missing/leaf.md and README.md.\n'
+                '![[how/to/inlined.md]]\n```sh\ncat how/to/deepest.md\n```\n')
+    hub_before = hub.read_bytes()
+    assert 'NEAR.' not in read('local:how/to/hub.md')['rendered'], 'references expand only on request'
+    one = json.loads(run('open', '--json', '--refs', '1', 'local:how/to/hub.md').stdout)
+    assert [item['address'] for item in one['references']] == ['local:how/to/near.md', 'local:how/to/via-inline.md']
+    assert all(item['depth'] == 1 for item in one['references']) and one['omitted'] == []
+    assert one['revision'] == digest(hub) and one['source'] == hub_before.decode().split('---\n\n', 1)[1]
+    rendered = one['rendered']
+    assert rendered.index('HUB cites') < rendered.index('<!-- kt:refs begin -->') < rendered.index('NEAR.')
+    assert rendered.count('INLINED.') == 1, 'inlined owners are not repeated as references'
+    assert 'SECRET.' not in rendered and 'FAR.' not in rendered and 'DEEPEST.' not in rendered
+    assert '[Begin reference: local:how/to/near.md; revision=' + digest(root / 'how/to/near.md') + '; depth=1]' in rendered
+    two = json.loads(run('open', '--json', '--refs', '2', 'local:how/to/hub.md').stdout)
+    assert [(item['address'], item['depth']) for item in two['references']][-1] == ('local:how/to/far.md', 2)
+    assert 'DEEPEST.' not in two['rendered'] and two['rendered'].count('HUB cites') == 1
+    three = json.loads(run('open', '--json', '--refs', '3', 'local:how/to/hub.md').stdout)
+    assert three['references'][-1]['address'] == 'local:how/to/deepest.md'
+    assert sum(item['address'] == 'local:how/to/hub.md' for item in three['references']) == 0, 'cycles stop at the reader'
+    tight = json.loads(run('open', '--json', '--refs', '3', '--refs-budget', '400', 'local:how/to/hub.md').stdout)
+    assert len(tight['references']) == 1 and tight['omitted'] == ['local:how/to/via-inline.md']
+    assert 'omitted by the 400-byte budget' in tight['rendered'] and 'VIA INLINE.' not in tight['rendered']
+    assert 'Omitted by budget, read separately if needed: local:how/to/via-inline.md' in tight['rendered']
+    assert 'NEAR.' in run('--lean', 'open', '--refs', '1', 'local:how/to/hub.md').stdout
+    run('open', '--raw', '--refs', '1', 'local:how/to/hub.md', expected=2)
+    run('open', '--refs', '9', 'local:how/to/hub.md', expected=2)
+    run('open', '--refs', '1', '--refs-budget', '0', 'local:how/to/hub.md', expected=2)
+    run('rewrite', 'local:how/to/hub.md', digest(hub), one['rendered'], expected=2)
+    assert hub.read_bytes() == hub_before, 'reference expansion never writes or stores generated regions'
+
 print('inlining checks passed')

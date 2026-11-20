@@ -14,11 +14,11 @@ import time
 
 FAILURE = (
     "Knowledge-tree failure reminder: check kt for a known explanation or fix before "
-    "another speculative probe. Use the kt tools (kt_lookup with a question prefix, kt_read; "
+    "another speculative probe. Use the kt tools (knowledgetrees.lookup with a question prefix, knowledgetrees.read; "
     "the kt shell command only if you have no kt tools), read relevant leaves, "
     "and inspect/check eligible proofs before reliance; renew a yellow leaf only after verifying it. A kt miss is not proof of "
     "absence: check alternate terms and scoped paths. After understanding what went "
-    "wrong, advance the owning answer with kt_rewrite or establish a missing answer with kt_add, "
+    "wrong, advance the owning answer with knowledgetrees.rewrite or establish a missing answer with knowledgetrees.add, "
     "owner), before unrelated work or completion. If unresolved, record the blocker "
     "and next check. Expected negative tests need no invented lesson or duplicate "
     "Respect scope, privacy, and permissions; never store passwords or raw logs."
@@ -35,7 +35,7 @@ MAINTAIN = (
     "direction, or decisions since your last maintenance pass. Bring each affected tree to the frontier of "
     "relevant knowledge: recompute changed leaves as the best direct answers now, establish missing current "
     "answers (including user guidance, resolved kt misses, reusable discoveries, and decisions) at their owning "
-    "scope with actual evidence, and remove superseded facts. Run kt_audit on affected roots and classify its "
+    "scope with actual evidence, and remove superseded facts. Run knowledgetrees.audit on affected roots and classify its "
     "signals without rewriting mechanically; dates are legitimate in current machine state, schedules, queues, "
     "events, and protocol identifiers. After "
     "repository work, update the frontier in what/is/the/plan.md: remove completed steps and add "
@@ -125,8 +125,8 @@ def startup_context(payload, limit=None, harness=None):
     context = ("Knowledge-tree startup: proof-free `kt info --no-prove` output follows "
                "(leaf metadata omitted; a notice marks any already non-green leaf). Consume it completely.\n")
     if harness == "codex":
-        context += ("Codex tool names may be prefixed `mcp__knowledgetrees__kt_` (for example "
-                    "`mcp__knowledgetrees__kt_lookup`); check the full tool registry before treating "
+        context += ("Codex tool names may be prefixed `mcp__knowledgetrees__` (for example "
+                    "`mcp__knowledgetrees__lookup`); check the full tool registry before treating "
                     "knowledge-tree MCP tools as unavailable or falling back to the `kt` shell.\n")
     if info.returncode:
         context += f"kt info failed (exit {info.returncode}); diagnose before relying on this tree.\n"
@@ -136,7 +136,7 @@ def startup_context(payload, limit=None, harness=None):
                    f"harness will inject from a hook (about {limit}).")
         if info.returncode:
             context += f" It exited {info.returncode}."
-        tool_name = "mcp__knowledgetrees__kt_info" if harness == "codex" else "kt_info"
+        tool_name = "mcp__knowledgetrees__info" if harness == "codex" else "knowledgetrees.info"
         context += (f" Call the {tool_name} tool now (or run `kt info` in the shell if you have no kt tools), unfiltered and "
                     "untruncated, and consume its complete output through the final proof summary before other work.")
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}, 0
@@ -151,8 +151,9 @@ def session_key(harness, payload):
     return hashlib.sha256(f"{harness}:{session}".encode()).hexdigest()
 
 
-# A call writes the tree when it is a kt mutation tool (any MCP prefix) or a kt shell mutation.
-TREE_WRITE = re.compile(r"(?:^|[^A-Za-z0-9])kt_(?:rewrite|add|rm|mv|combine|renew|undo)(?![A-Za-z0-9_])"
+# A call writes the tree when it is a knowledgetrees mutation tool under any harness prefix
+# (mcp__knowledgetrees__add, knowledgetrees_add, knowledgetrees-add, knowledgetrees.add) or a kt shell mutation.
+TREE_WRITE = re.compile(r"(?:^|[^A-Za-z0-9])knowledgetrees(?:__|[_.-])(?:rewrite|add|rm|mv|combine|renew|undo)(?![A-Za-z0-9_])"
                         r"|(?:^|[^\w.-])kt\s+(?:rewrite|add|rm|mv|combine|renew)\b")
 CODE_EDITS = {"edit", "write", "multiedit", "notebookedit", "patch", "apply_patch"}
 PATCH = re.compile(r"\bapply_patch\b|\*\*\* Begin Patch")

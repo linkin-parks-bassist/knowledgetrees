@@ -3,7 +3,7 @@
 
 Every operation is delegated to the sibling `kt` CLI, so revision conflicts, access
 policy, locking, proof invalidation, and inode preservation stay owned by the CLI.
-The one deliberate exception is access approval: `kt_access_request` asks the user
+The one deliberate exception is access approval: `knowledgetrees.access_request` asks the user
 through the harness (MCP elicitation) and persists an accepted grant with the CLI's
 own `apply_access_decision`. The model never sees or answers that prompt.
 """
@@ -28,26 +28,26 @@ UNDO_DEPTH = 20
 INSTRUCTIONS = (
     "Knowledge trees: these tools are the way in. Use them instead of the kt shell command or cat/grep/find on "
     ".knowledge files; the shell is only a fallback when these tools are unavailable. Look up before you search "
-    "elsewhere (kt_lookup with how to/where is/what is/..., kt_find, kt_grep for exact text). A leaf is read whole "
+    "elsewhere (knowledgetrees.lookup with how to/where is/what is/..., knowledgetrees.find, knowledgetrees.grep for exact text). A leaf is read whole "
     "and comes back with its stored Revision hash. Compose short leaves by reusing focused canonical owners through "
     "standalone ![[address]] directives; reads assemble their current answers in marked regions with source/revision provenance. "
-    "use structured source or kt_read raw=true when rewriting, preserving directives and excluding generated regions. "
+    "use structured source or knowledgetrees.read raw=true when rewriting, preserving directives and excluding generated regions. "
     "Checks, proofs and audits never expand references. A notice leads yellow or brown leaves. A yellow leaf is "
-    "unverified: check its claims against current evidence, then call kt_renew to confirm the whole leaf is accurate "
+    "unverified: check its claims against current evidence, then call knowledgetrees.renew to confirm the whole leaf is accurate "
     "(your attestation, so renew only what you verified) or repair it. Brown is a priority-one incident, including "
     "at startup with no user task: first report the affected leaf prominently, stop unrelated work, diagnose why "
     "the leaf or proof differs from reality, remediate and re-check it, or ask the user if safe remediation cannot "
     "be established. Resume only after brown clears or the user explicitly permits ignoring that specific status; "
     "permission does not validate the leaf. The tree is the frontier of current knowledge, not a history: establish a missing "
-    "answer with kt_add and recompute an existing answer with kt_rewrite. The old body is material to reconsider, not a template "
+    "answer with knowledgetrees.add and recompute an existing answer with knowledgetrees.rewrite. The old body is material to reconsider, not a template "
     "to extend; Git owns chronology. Cite the Revision hash from a whole-leaf read or successful rewrite; stale hashes fail. "
-    "Use kt_audit to surface structurally suspect leaves for human judgment. A miss is not proof of absence. If a root needs approval, call "
-    "kt_access_request: it asks through the harness. Release access you no longer need with "
-    "kt_access_revoke. A direct, unambiguous user instruction to see, read, or access a named root, including "
+    "Use knowledgetrees.audit to surface structurally suspect leaves for human judgment. A miss is not proof of absence. If a root needs approval, call "
+    "knowledgetrees.access_request: it asks through the harness. Release access you no longer need with "
+    "knowledgetrees.access_revoke. A direct, unambiguous user instruction to see, read, or access a named root, including "
     "an instruction to grant yourself access, is explicit authorization once kt resolves that root. Unless the "
     "user requests broader access, use the least sufficient scope (normally project). If client elicitation did "
     "not complete and authorization is absent or genuinely ambiguous, ask the user; otherwise finish the pending "
-    "request with kt_access_confirm. Never work around a refusal."
+    "request with knowledgetrees.access_confirm. Never work around a refusal."
 )
 
 
@@ -69,43 +69,48 @@ DRY_RUN = {"type": "boolean", "description": "Show the diff without writing"}
 SCOPE = {"type": "string", "enum": ["local", "global"]}
 
 TOOLS = [
-    tool("kt_info", "Startup info",
+    tool("info", "Startup info",
          "Print the startup knowledge (procedure, accessible ancestor orientations from home down to cwd, dictionary, proof summary), like `kt info` but through this "
          "tool rather than the shell. With no exact local tree it proves the global root. Refreshes leaf status stamps.",
          idempotent=True),
-    tool("kt_lookup", "Look up by question",
+    tool("lookup", "Look up by question",
          "Look something up by natural question (instead of `kt how to ...` in the shell). Start with where is, how to, "
          "when to, what is, why is/does, does, or is. An exact hit returns the leaf itself; otherwise ranked matches. "
          "An exact hit is always the complete leaf answer plus its Revision hash; ranked excerpts are selectors, not "
          "partial reads. `how to _` lists a branch. A miss is not proof of absence; retry other terms.",
          {"question": {"type": "string", "description": "e.g. how to expose structured knowledge-tree edits"}},
          ["question"], read_only=True),
-    tool("kt_find", "Broad search",
-         "Ranked keyword search across all accessible roots. Returns root-qualified addresses to open with kt_read. "
+    tool("find", "Broad search",
+         "Ranked keyword search across all accessible roots. Returns root-qualified addresses to open with knowledgetrees.read. "
          "Text and structured results are returned together.",
          {"terms": {"type": "string", "description": "Words or a question"},
           "limit": {"type": "integer", "minimum": 1, "maximum": 100},
           "min_coverage": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}}, ["terms"], read_only=True),
-    tool("kt_grep", "Exact text search",
+    tool("grep", "Exact text search",
          "Literal (or regex) text search over leaf text in every readable root, like `kt grep`. Use it to find every "
          "place that states a fact. Output is ADDRESS:LINE: text.",
          {"pattern": {"type": "string", "description": "Literal text, or a Python regular expression with regex"},
           "regex": BOOL, "ignore_case": BOOL, "files_only": BOOL,
           "context": {"type": "integer", "minimum": 0, "maximum": 10},
           "limit": {"type": "integer", "minimum": 1, "maximum": 500}}, ["pattern"], read_only=True),
-    tool("kt_read", "Read a leaf",
-         "Read a whole leaf's answer (instead of cat or `kt open`). There are no partial reads, ranges, paging, or "
-         "truncation. A notice leads it only when it is yellow or brown. "
-         "Standalone ![[address]] directives expand in marked regions with cycle protection. Structured source is the "
-         "unexpanded editable answer; rewrite that source and preserve directives, never generated regions. raw=true skips expansion. "
-         "The final Revision line hashes stored source and is required by kt_rewrite. Reading also "
-         "entitles you to kt_renew it.",
-         {"address": ADDRESS, "raw": BOOL}, ["address"], read_only=True),
-    tool("kt_rewrite", "Rewrite a leaf",
+    tool("read", "Read a leaf",
+         "Read a whole leaf's answer (instead of cat or `kt open`); no partial reads, ranges or paging. A notice leads "
+         "yellow or brown leaves. Standalone ![[address]] directives expand in marked, cycle-safe regions; structured "
+         "source is the unexpanded editable answer, so rewrite it and never generated regions. raw=true skips expansion. "
+         "refs=N appends whole leaves the answer names, to N hops, nearest first, each once; past refs_budget the rest "
+         "are listed by address. Start with refs=1. The final Revision is this leaf's, required by knowledgetrees.rewrite; "
+         "reading entitles you to knowledgetrees.renew it, not its references.",
+         {"address": ADDRESS, "raw": BOOL,
+          "refs": {"type": "integer", "minimum": 0, "maximum": 8,
+                   "description": "Reference hops to append (0 = none)"},
+          "refs_budget": {"type": "integer", "minimum": 1, "maximum": 1048576,
+                          "description": "Bytes for references (default 204800)"}},
+         ["address"], read_only=True),
+    tool("rewrite", "Rewrite a leaf",
          "Rewrite the whole answer with its Revision; preserve valid knowledge. "
          "Split concerns with different questions, owners, or review lifecycles; trimming cannot repair mixed scope. "
-         "Establish destinations with kt_add/kt_rewrite, then rewrite the source with links. "
-         "Growth beyond 500/1,000/2,000 words bounces once/twice/three times; review before retrying. "
+         "Establish destinations with knowledgetrees.add or this tool, then rewrite the source with links. "
+         "Growth beyond 500/1,000/2,000 words bounces once/twice/three times. "
          "Short or shorter answers pass immediately. Omitted metadata persists. Returns diff/revision; previews consume no bounces.",
          {"address": ADDRESS,
           "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Revision hash from a whole-leaf read or successful rewrite"},
@@ -115,20 +120,20 @@ TOOLS = [
           "no_expiry": {"type": "boolean", "description": "Remove existing expiry metadata"},
           "verifiable": {"type": "boolean", "description": "Set true only when eligible proofs cover every factual claim; false removes the assertion"},
           "dry_run": DRY_RUN}, ["address", "revision", "answer"], destructive=True),
-    tool("kt_renew", "Confirm a leaf is accurate",
+    tool("renew", "Confirm a leaf is accurate",
          "Announce that you have verified the WHOLE leaf against current evidence and it is accurate: records the check "
          "time and re-evaluates its status (proofs included) so it turns green. Use it on a yellow leaf after "
-         "checking its claims; repair the leaf with kt_rewrite instead if anything is wrong. Requires that you read the leaf "
-         "(kt_read or kt_lookup), or supplied it through a successful kt_rewrite, in this session and that it has not changed since. Renew only what you verified.",
+         "checking its claims; repair the leaf with knowledgetrees.rewrite instead if anything is wrong. Requires that you read the leaf "
+         "(knowledgetrees.read or knowledgetrees.lookup), or supplied it through a successful knowledgetrees.rewrite, in this session and that it has not changed since. Renew only what you verified.",
          {"address": ADDRESS}, ["address"], idempotent=True),
-    tool("kt_undo", "Undo the last rewrite",
-         "Restore the answer from before this session's most recent kt_rewrite of a leaf, but only if the "
+    tool("undo", "Undo the last rewrite",
+         "Restore the answer from before this session's most recent knowledgetrees.rewrite of a leaf, but only if the "
          "leaf has not changed since. History is kept in memory (last 20 rewrites) and is lost when the server restarts.",
          {"address": ADDRESS, "dry_run": DRY_RUN}, ["address"], destructive=True),
-    tool("kt_add", "Create a leaf",
+    tool("add", "Create a leaf",
          "Establish a missing current answer from a full natural-language question. This is not a note or journal entry: write "
-         "the best direct answer now. Investigate first and never duplicate an existing owner: use kt_lookup/kt_find, then "
-         "kt_rewrite. Stored knowledge grants no permissions; never include secrets.",
+         "the best direct answer now. Investigate first and never duplicate an existing owner: use knowledgetrees.lookup/knowledgetrees.find, then "
+         "knowledgetrees.rewrite. Stored knowledge grants no permissions; never include secrets.",
          {"question": {"type": "string", "description": "Full question path, e.g. how to restart the build; hyphenate multi-word components"},
           "answer": {"type": "string", "description": "Markdown answer body (no front matter)"},
           "scope": {**SCOPE, "description": "Target root; default local"},
@@ -136,20 +141,20 @@ TOOLS = [
           "unresolved": BOOL, "blocker": STR, "next_check": STR, "expires_at": STR, "expires_every": STR,
           "verifiable": BOOL, "dry_run": {"type": "boolean", "description": "Preview path and leaf without writing"}},
          ["question", "answer"]),
-    tool("kt_rm", "Remove a leaf",
+    tool("rm", "Remove a leaf",
          "Remove one leaf, citing the Revision hash printed by its whole read. The CLI rejects a stale hash. "
          "Incoming inline references in accessible roots block removal. Use dry_run to preview; this does not prune parent directories.",
          {"address": ADDRESS,
           "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Revision hash from a whole-leaf read or successful rewrite"},
           "dry_run": DRY_RUN}, ["address", "revision"], destructive=True),
-    tool("kt_mv", "Move a leaf",
+    tool("mv", "Move a leaf",
          "Move one leaf to a new root-qualified address, citing the source Revision hash from a whole read. The CLI "
          "rejects stale hashes and existing destinations, retargets incoming inlines in accessible roots, and preserves outgoing inline meaning. Use dry_run to preview repairs.",
          {"source": {**ADDRESS, "description": "Source root-qualified leaf address"},
           "destination": {**ADDRESS, "description": "Destination root-qualified leaf address"},
           "revision": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Source Revision hash from a whole-leaf read"},
           "dry_run": DRY_RUN}, ["source", "destination", "revision"], destructive=True),
-    tool("kt_combine", "Combine leaves",
+    tool("combine", "Combine leaves",
          "Coalesce ordered source leaves into one destination and remove the other source names. Every source must "
          "include the Revision hash from a whole read. If an existing destination is not one of the sources, read it "
          "and provide destination_revision. Active source inlines or incoming inlines to removed sources block coalescing. Use dry_run to preview.",
@@ -162,7 +167,7 @@ TOOLS = [
           "destination_revision": {"type": "string", "pattern": "^[a-f0-9]{64}$",
                                    "description": "Revision of an existing destination not listed as a source"},
           "dry_run": DRY_RUN}, ["sources", "destination"], destructive=True),
-    tool("kt_init", "Initialize a tree",
+    tool("init", "Initialize a tree",
          "Initialize a new .knowledge tree in the MCP project directory, optionally with literal orientation text. "
          "By default it creates only neutral canonical branches and where/am/i.md; project=true also creates "
          "empty spec and plan leaves. "
@@ -170,17 +175,17 @@ TOOLS = [
          "The CLI refuses an existing tree; this never changes filesystem permissions.",
          {"orientation": {"type": "string", "description": "Optional literal contents of where/am/i.md"},
           "project": {"type": "boolean", "description": "Also create the repository project spine"}}, idempotent=True),
-    tool("kt_dict", "Path dictionary",
+    tool("dict", "Path dictionary",
          "Print the dictionary of useful path segments across accessible roots (or the named roots).",
          {"roots": {"type": "array", "items": STR}}, read_only=True),
-    tool("kt_roots", "List roots", "List the knowledge roots and their access policy.", read_only=True),
-    tool("kt_register", "Register a root",
+    tool("roots", "List roots", "List the knowledge roots and their access policy.", read_only=True),
+    tool("register", "Register a root",
          "Register an existing knowledge-root directory under a name with ask policy. Registration records its "
-         "location but grants no access; use kt_access_request when another project needs to read it.",
+         "location but grants no access; use knowledgetrees.access_request when another project needs to read it.",
          {"name": {"type": "string", "description": "Stable root name"},
           "path": {"type": "string", "description": "Absolute path to an existing knowledge-root directory"}},
          ["name", "path"], idempotent=True),
-    tool("kt_prove", "Run proofs",
+    tool("prove", "Run proofs",
          "Run kt prove and report green/yellow/brown counts. Brown triggers the mandatory report, stop, diagnosis, "
          "remediation, and re-check protocol in the server instructions. Does not stamp leaf status unless stamp is set.",
          {"scope": {**SCOPE, "description": "Default: every accessible root"},
@@ -189,13 +194,13 @@ TOOLS = [
           "timeout": {"type": "number", "exclusiveMinimum": 0, "maximum": 300,
                       "description": "Maximum seconds for each proof (CLI default: 10)"},
           "verbose": BOOL, "stamp": BOOL}, idempotent=True),
-    tool("kt_status", "Non-green leaves",
+    tool("status", "Non-green leaves",
          "List yellow and brown leaves with the reason each needs attention (malformed, falsified, expired, or unproved since "
          "its last change). Read-only; runs no proofs. Use it to garden a tree.",
          {"scope": {**SCOPE, "description": "Default: every accessible root"},
           "root": {"type": "string", "description": "One approved knowledge-root directory; mutually exclusive with scope"}},
          read_only=True),
-    tool("kt_audit", "Audit leaf shape",
+    tool("audit", "Audit leaf shape",
          "Read-only structural audit of answer bodies, excluding core kt operating-instruction paths. Reports leaves over 1,000 words as suspect and leaves containing "
          "six or more date-shaped strings as quite-suspect. These are review signals, never lifecycle states or diagnoses. Current "
          "machine-state, scheduling, queue, event, and protocol-version leaves may legitimately contain dates and must "
@@ -203,11 +208,11 @@ TOOLS = [
          {"scope": {**SCOPE, "description": "Default: every accessible root"},
           "root": {"type": "string", "description": "One approved root label or absolute path; mutually exclusive with scope"}},
          read_only=True),
-    tool("kt_access_status", "Root access status",
+    tool("access_status", "Root access status",
          "Say whether each root (or one root) is readable, and why: local tree, project grant, allowed everywhere, denied, "
-         "or needing approval. Marks roots whose tree no longer exists. Restricted roots need kt_access_request.",
+         "or needing approval. Marks roots whose tree no longer exists. Restricted roots need knowledgetrees.access_request.",
          {"root": {"type": "string", "description": "Root label or absolute path"}}, read_only=True),
-    tool("kt_access_revoke", "Revoke root access",
+    tool("access_revoke", "Revoke root access",
          "Give back access you no longer need. Scope session removes the current temporary grant; project (default) makes "
          "the root require approval again in this project; all does so everywhere or removes a dead registration. Changes that reach beyond "
          "this project directory ask the user first. You cannot revoke the local tree or a permissions bypass.",
@@ -215,23 +220,23 @@ TOOLS = [
           "scope": {"type": "string", "enum": ["session", "project", "all"]},
           "request_id": {"type": "string", "description": "Pending ID returned when required elicitation failed"}},
          ["root"], idempotent=True),
-    tool("kt_access_request", "Ask the user for root access",
+    tool("access_request", "Ask the user for root access",
          "Ask the USER, through the harness, to allow reading a restricted root. Only the user can answer; you cannot "
          "grant access yourself. Give a short honest reason. Some clients return decline without displaying a prompt; "
-         "the tool will report that client action and issue a pending request for kt_access_confirm. Never work around "
+         "the tool will report that client action and issue a pending request for knowledgetrees.access_confirm. Never work around "
          "access policy.",
-         {"root": {"type": "string", "description": "Root label or absolute path shown as restricted by kt_roots"},
+         {"root": {"type": "string", "description": "Root label or absolute path shown as restricted by knowledgetrees.roots"},
           "reason": {"type": "string", "description": "Why you need it (shown to the user, 300 characters)"},
           "preferred_scope": {"type": "string", "enum": ["session", "project", "project_and_subdirectories", "all"],
                               "description": "Least scope that would satisfy the task; the user still chooses"}},
          ["root", "reason"]),
-    tool("kt_access_confirm", "Complete authorized root access",
+    tool("access_confirm", "Complete authorized root access",
          "Complete a pending access request only after the user explicitly authorizes that exact root and scope in "
          "conversation. A direct, unambiguous instruction to access the resolved root is explicit authorization; "
          "without a broader request, use the least sufficient scope (normally project). This is the MCP fallback "
          "when client elicitation was unavailable, cancelled, declined without a visible prompt, or errored. Never "
          "call it based on the agent's own decision.",
-         {"request_id": {"type": "string", "description": "One-time ID returned by kt_access_request"},
+         {"request_id": {"type": "string", "description": "One-time ID returned by knowledgetrees.access_request"},
           "scope": {"type": "string", "enum": ["session", "project", "project_and_subdirectories", "all"],
                     "description": "The exact scope the user authorized"}},
          ["request_id", "scope"]),
@@ -410,10 +415,10 @@ def seen_answer(address):
     """The leaf as it stands now, provided this session read it and its answer has not changed since."""
     before = READS.get(leaf_key(address))
     if before is None:
-        raise ToolError("read this leaf first (kt_read or kt_lookup); you can only change or renew what you have read")
+        raise ToolError("read this leaf first (knowledgetrees.read or knowledgetrees.lookup); you can only change or renew what you have read")
     text, revision = read_leaf(address)
     if body_of(text) != before:
-        raise ToolError("the leaf changed since you read it; kt_read it again and merge before continuing")
+        raise ToolError("the leaf changed since you read it; knowledgetrees.read it again and merge before continuing")
     return text, revision
 
 
@@ -483,7 +488,14 @@ def tool_grep(arguments):
 def tool_read(arguments):
     address = text_arg(arguments, "address")
     raw = arguments.get("raw") is True
-    completed = run_kt("open", "--json", *(["--raw"] if raw else []), address)
+    refs = int_arg(arguments, "refs", minimum=0, maximum=8) or 0
+    budget = int_arg(arguments, "refs_budget", minimum=1, maximum=1048576)
+    if refs and raw:
+        raise ToolError("refs expands references and cannot be combined with raw=true")
+    flags = ["--raw"] if raw else []
+    if refs:
+        flags += ["--refs", str(refs)] + (["--refs-budget", str(budget)] if budget else [])
+    completed = run_kt("open", "--json", *flags, address)
     if completed.returncode:
         raise ToolError((completed.stderr or completed.stdout).strip() or "kt open failed")
     result = json.loads(completed.stdout)
@@ -503,7 +515,7 @@ def tool_rewrite(arguments):
     current, current_revision = read_leaf(address)
     before = body_of(current)
     if current_revision != revision:
-        raise ToolError("the Revision hash is stale; kt_read the leaf again and merge before rewriting")
+        raise ToolError("the Revision hash is stale; knowledgetrees.read the leaf again and merge before rewriting")
     lifecycle = []
     expiry = [name for name in ("expires_at", "expires_every", "no_expiry") if arguments.get(name) not in (None, False)]
     if len(expiry) > 1:
@@ -526,7 +538,7 @@ def tool_rewrite(arguments):
                      if lifecycle else rewrite(address, revision, answer, dry_run=dry_run))
     except ToolError as error:
         if "revision mismatch" in str(error):
-            raise ToolError("the Revision hash is stale; kt_read the leaf again and merge before rewriting")
+            raise ToolError("the Revision hash is stale; knowledgetrees.read the leaf again and merge before rewriting")
         raise
     if dry_run:
         if lifecycle:
@@ -551,7 +563,7 @@ def tool_renew(arguments):
     _text, revision = seen_answer(address)
     completed = run_kt("renew", address, revision)
     if completed.returncode == 4:
-        raise ToolError("the leaf changed since you read it; kt_read it again, verify it, then renew")
+        raise ToolError("the leaf changed since you read it; knowledgetrees.read it again, verify it, then renew")
     output = report(completed, "kt renew")
     if not completed.returncode:
         return "Renewed." + (f" {output.strip()}" if output.strip() else "")
@@ -568,7 +580,7 @@ def tool_undo(arguments):
     text, revision = read_leaf(address)
     if body_of(text) != record["after"]:
         raise ToolError("the leaf changed after the recorded rewrite, so undo is refused to protect later work; "
-                        "kt_read it and merge by hand")
+                        "knowledgetrees.read it and merge by hand")
     rewrite(address, revision, record["before"], dry_run)
     if dry_run:
         return answer_diff(record["after"], record["before"])
@@ -593,7 +605,7 @@ def tool_rm(arguments):
     if completed.returncode:
         output = (completed.stderr or completed.stdout).strip()
         if completed.returncode == 4:
-            raise ToolError("the Revision hash is stale; kt_read the leaf again before removing it")
+            raise ToolError("the Revision hash is stale; knowledgetrees.read the leaf again before removing it")
         raise ToolError(output or f"kt rm failed ({completed.returncode})")
     return completed.stdout or ("Would remove." if arguments.get("dry_run") is True else "Removed.")
 
@@ -607,7 +619,7 @@ def tool_mv(arguments):
     if completed.returncode:
         output = (completed.stderr or completed.stdout).strip()
         if completed.returncode == 4:
-            raise ToolError("the Revision hash is stale; kt_read the source again before moving it")
+            raise ToolError("the Revision hash is stale; knowledgetrees.read the source again before moving it")
         raise ToolError(output or f"kt mv failed ({completed.returncode})")
     return completed.stdout or ("Would move." if arguments.get("dry_run") is True else "Moved.")
 
@@ -633,7 +645,7 @@ def tool_combine(arguments):
         seen.add(key)
         _text, current_revision = read_leaf(address)
         if current_revision != revision:
-            raise ToolError(f"source {number} has a stale Revision hash; kt_read it again before combining")
+            raise ToolError(f"source {number} has a stale Revision hash; knowledgetrees.read it again before combining")
         checked.append((address, revision, key))
     destination = text_arg(arguments, "destination")
     try:
@@ -785,11 +797,11 @@ def tool_access_status(arguments):
     output = report(run_kt("grants", *([root] if root else [])), "kt grants")
     notes = []
     if "\task\t" in output or "\tno grant\t" in output:
-        notes.append("Roots in state ask need the user's approval: call kt_access_request.")
+        notes.append("Roots in state ask need the user's approval: call knowledgetrees.access_request.")
     if "\tallow\t" in output:
-        notes.append("Give back access you no longer need with kt_access_revoke.")
+        notes.append("Give back access you no longer need with knowledgetrees.access_revoke.")
     if "TREE MISSING" in output:
-        notes.append("A root whose tree is gone can be removed with kt_access_revoke scope all.")
+        notes.append("A root whose tree is gone can be removed with knowledgetrees.access_revoke scope all.")
     if output.strip() == "force-private":
         notes.append("That root is unavailable and cannot be approved through the harness.")
     text = output + ("\n" + " ".join(notes) if notes else "")
@@ -871,11 +883,11 @@ def access_choices(namespace, preferred=None):
 def access_fallback(root, project, client_result, choices):
     request_id = pending_access("grant", root, project)
     text = (f"{client_result} No access changed. If the user already gave a direct, unambiguous instruction to "
-            f"access this resolved root, that is explicit authorization: call kt_access_confirm with the least "
+            f"access this resolved root, that is explicit authorization: call knowledgetrees.access_confirm with the least "
             f"sufficient scope (normally project) unless they requested broader access. Otherwise ask the user to "
             f"authorize this exact root and one exact scope ({', '.join(choices)}).\n"
             f"request_id: {request_id}\nRoot awaiting approval: {root}\n"
-            "Do not call kt_access_confirm without that user authorization.")
+            "Do not call knowledgetrees.access_confirm without that user authorization.")
     return text, {"changed": False, "pending": {"request_id": request_id, "root": str(root),
                                                   "scopes": list(choices)}}
 
@@ -944,7 +956,7 @@ def tool_access_confirm(arguments):
         raise ToolError("scope must be session, project, project_and_subdirectories, or all")
     pending = ACCESS_REQUESTS.get(request_id)
     if pending is None:
-        raise ToolError("that pending access request is unknown or has already been used; call kt_access_request again")
+        raise ToolError("that pending access request is unknown or has already been used; call knowledgetrees.access_request again")
     if pending["kind"] != "grant":
         raise ToolError("that pending request is for revocation, not a grant")
     namespace = kt_namespace()
@@ -952,7 +964,7 @@ def tool_access_confirm(arguments):
         raise ToolError("session access is unavailable because this harness supplied no stable session identifier")
     config, root, label, available = resolve_root(namespace, pending["root"])
     if str(root) != pending["root"] or str(Path.cwd().resolve()) != pending["project"]:
-        raise ToolError("the pending request no longer matches this root and project; call kt_access_request again")
+        raise ToolError("the pending request no longer matches this root and project; call knowledgetrees.access_request again")
     current = namespace["root_access"](root, label, config=config)
     if current == "force-private":
         raise ToolError("that root is unavailable and cannot be approved through the harness")
@@ -1006,7 +1018,7 @@ def tool_access_revoke(arguments):
             request_id = text_arg(arguments, "request_id", limit=100)
             pending = ACCESS_REQUESTS.get(request_id)
             if pending is None:
-                raise ToolError("that pending revocation is unknown or has already been used; call kt_access_revoke again")
+                raise ToolError("that pending revocation is unknown or has already been used; call knowledgetrees.access_revoke again")
             if (pending["kind"] != "revoke" or pending["root"] != str(root) or pending["project"] != cwd or
                     pending["scope"] != scope):
                 raise ToolError("the pending revocation does not match this root, project, and scope")
@@ -1018,7 +1030,7 @@ def tool_access_revoke(arguments):
             request_id = pending_access("revoke", root, cwd, scope)
             text = ("This change reaches beyond this project directory, and this client cannot show confirmation prompts. "
                     "Access is unchanged. Ask the user to authorize this exact revocation in conversation, then call "
-                    f"kt_access_revoke again with request_id {request_id}, the same root, and scope {scope}.")
+                    f"knowledgetrees.access_revoke again with request_id {request_id}, the same root, and scope {scope}.")
             return text, {"changed": False, "pending": {"request_id": request_id, "root": str(root), "scope": scope}}
         try:
             action, content, elicitation_error = elicit(f"An agent asks to revoke access to a knowledge root.\n\nRoot: {namespace['root_identity'](root)}\n"
@@ -1031,7 +1043,7 @@ def tool_access_revoke(arguments):
             detail = f": {elicitation_error}" if elicitation_error else ""
             request_id = pending_access("revoke", root, cwd, scope)
             text = (f"The MCP client did not confirm revocation ({action or 'invalid'}{detail}); access is unchanged. "
-                    "Ask the user to authorize this exact revocation in conversation, then call kt_access_revoke again "
+                    "Ask the user to authorize this exact revocation in conversation, then call knowledgetrees.access_revoke again "
                     f"with request_id {request_id}, the same root, and scope {scope}.")
             return text, {"changed": False, "pending": {"request_id": request_id, "root": str(root), "scope": scope}}
     namespace["apply_revocation"](config, root, label, available, scope, cwd)
@@ -1039,14 +1051,14 @@ def tool_access_revoke(arguments):
         "changed": True, "root": str(root), "scope": scope}
 
 
-HANDLERS = {"kt_info": tool_info, "kt_lookup": tool_lookup, "kt_find": tool_find, "kt_grep": tool_grep,
-            "kt_read": tool_read, "kt_rewrite": tool_rewrite, "kt_renew": tool_renew, "kt_undo": tool_undo,
-            "kt_add": tool_add, "kt_rm": tool_rm, "kt_mv": tool_mv, "kt_combine": tool_combine,
-            "kt_init": tool_init, "kt_dict": tool_dict, "kt_roots": tool_roots, "kt_register": tool_register,
-            "kt_prove": tool_prove,
-            "kt_status": tool_status, "kt_audit": tool_audit,
-            "kt_access_status": tool_access_status, "kt_access_request": tool_access_request,
-            "kt_access_confirm": tool_access_confirm, "kt_access_revoke": tool_access_revoke}
+HANDLERS = {"info": tool_info, "lookup": tool_lookup, "find": tool_find, "grep": tool_grep,
+            "read": tool_read, "rewrite": tool_rewrite, "renew": tool_renew, "undo": tool_undo,
+            "add": tool_add, "rm": tool_rm, "mv": tool_mv, "combine": tool_combine,
+            "init": tool_init, "dict": tool_dict, "roots": tool_roots, "register": tool_register,
+            "prove": tool_prove,
+            "status": tool_status, "audit": tool_audit,
+            "access_status": tool_access_status, "access_request": tool_access_request,
+            "access_confirm": tool_access_confirm, "access_revoke": tool_access_revoke}
 
 
 # ---- prompts (user-invoked slash commands in harnesses that support them) ------------------------------
@@ -1062,20 +1074,20 @@ def review_text():
 PROMPTS = {
     "frontier_review": ("Bring affected knowledge to its current frontier", [], lambda a: review_text()),
     "garden": ("Review non-green and structurally suspect leaves", [],
-               lambda a: "Garden the knowledge tree: call kt_status and kt_audit. For each yellow or brown leaf kt_read it, "
+               lambda a: "Garden the knowledge tree: call knowledgetrees.status and knowledgetrees.audit. For each yellow or brown leaf knowledgetrees.read it, "
                          "immediately report any brown leaf before other work, check its claims against current evidence, "
-                         "diagnose and recompute the current answer with kt_rewrite, and only when the whole leaf is verified "
-                         "call kt_renew. Classify suspect audit results, but do not infer poisoning or rewrite mechanically. "
+                         "diagnose and recompute the current answer with knowledgetrees.rewrite, and only when the whole leaf is verified "
+                         "call knowledgetrees.renew. Classify suspect audit results, but do not infer poisoning or rewrite mechanically. "
                          "Dates are legitimate in current machine state, schedules, queues, events, and protocol identifiers. "
                          "Git owns historical narration. Report what changed and what remains unresolved."),
     "revoke_access": ("Review and give back access this project no longer needs", [],
-                      lambda a: "Call kt_access_status to see which roots this project can read and why. For each restricted "
-                                "root you do not need for the current work, call kt_access_revoke (widening changes ask the "
+                      lambda a: "Call knowledgetrees.access_status to see which roots this project can read and why. For each restricted "
+                                "root you do not need for the current work, call knowledgetrees.access_revoke (widening changes ask the "
                                 "user). Report what you revoked and what you kept, and why."),
     "verify_leaf": ("Verify one leaf against current evidence", [{"name": "address", "description": "Leaf address", "required": True}],
-                    lambda a: f"Verify the knowledge leaf {a['address']}: kt_read it, check each claim against the "
-                              "source evidence, use kt_grep to find other leaves stating the same fact, fix what is "
-                              "stale with kt_rewrite, call kt_renew only if the whole leaf is verified, and report what "
+                    lambda a: f"Verify the knowledge leaf {a['address']}: knowledgetrees.read it, check each claim against the "
+                              "source evidence, use knowledgetrees.grep to find other leaves stating the same fact, fix what is "
+                              "stale with knowledgetrees.rewrite, call knowledgetrees.renew only if the whole leaf is verified, and report what "
                               "remains unverified."),
 }
 
