@@ -266,10 +266,9 @@ support this semantic review; none substitutes for it.
 
 Startup hooks inject **proof-free** `kt --lean info --no-prove` output: the
 canonical procedure, accessible ancestor orientations from `~` down to the
-working directory, and the path dictionary. They direct the agent to call
-`kt_prove` for the exact local root before other work, or global when no exact
-local tree exists. Project proof commands run through agent tooling, never inside
-the startup hook. Direct `kt info` still includes the proof result; consume its
+working directory, and the path dictionary. Startup does not require a separate
+agent-side proof sweep. Project proof commands run through agent tooling, never
+inside the startup hook. Direct `kt info` still includes the proof result; consume its
 complete output.
 
 | Harness | Startup | Maintenance |

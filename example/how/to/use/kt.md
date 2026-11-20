@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T15:28:07+11:00"
+revised_at: "2026-11-20T14:03:37+11:00"
 ---
 
 This is the shell reference for `kt`. When you have the `kt_*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `kt_rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
@@ -34,8 +34,8 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   never pipe it through `head`, `tail`, a pager, a filter, or any command that
   truncates or partially captures it. Direct initialization is incomplete unless
   the final proof summary is displayed. `kt info --no-prove` omits proof execution for startup-context
-  adapters; those adapters must explicitly direct the agent to run `kt_prove` for
-  the local root (`kt prove --local` in the shell) before other work.
+  adapters. Startup requires no separate agent-side proof sweep; consume an existing
+  `kt info` proof result without repeating it.
 - Dictionary: `kt dict` prints every useful segment occurring in the final two positions of leaf paths across all
   accessible roots on one sorted, comma-separated line. It reads path names, not
   leaf bodies, and never prints complete paths. Repeated segments appear once;

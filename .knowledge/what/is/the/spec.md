@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T15:28:07+11:00"
+revised_at: "2026-11-20T14:03:18+11:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -33,7 +33,7 @@ Access defaults to least authority. Registered wider roots default to ask; deny 
 
 ## Maintenance and integration
 
-Startup hooks supply proof-free `kt info --no-prove` context and require the agent to run `kt_prove` for the exact local root before other work. Hooks never execute arbitrary project proof commands. Rate-limited turn-end hooks ask agents to bring each touched tree to the frontier: reconcile affected owners, establish missing answers, inspect status and audit signals, remove stale material, and update the remaining-work plan. The continuation never edits knowledge itself and fails open.
+Startup hooks supply proof-free `kt info --no-prove` context without requiring a separate agent-side proof sweep. Direct `kt info` already includes its proof result. Hooks never execute arbitrary project proof commands. Rate-limited turn-end hooks ask agents to bring each touched tree to the frontier: reconcile affected owners, establish missing answers, inspect status and audit signals, remove stale material, and update the remaining-work plan. The continuation never edits knowledge itself and fails open.
 
 The installer merges public guidance without overwriting orientation or project spine, deploys the CLI/MCP/hooks, preserves unrelated configuration, and creates hardlinked skills. The maintenance vocabulary is reconciliation/frontier advancement; the retired `knowledgetrees-capture` skill is removed. OpenCode permission changes require informed consent.
 

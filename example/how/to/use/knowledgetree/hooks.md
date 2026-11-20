@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-09-27T15:07:12+10:00"
+revised_at: "2026-11-20T14:03:18+11:00"
 ---
 
 Install startup context and turn-end maintenance reminders with the knowledge-tree
@@ -32,10 +32,7 @@ Claude Code and Codex `SessionStart`, OpenCode system-context initialization, an
 Copilot CLI `sessionStart` run `kt --lean info --no-prove` in the exact working directory and
 inject its complete proof-free output: canonical procedure, every accessible ancestor
 orientation from `~` down to the working directory in descending order, and dictionary.
-The context instructs the agent to run `kt_prove` for the exact local root (shell
-fallback: `kt prove --local`), or the global root when no exact local tree exists,
-before other work. Proof commands therefore run visibly through normal agent tooling,
-never as arbitrary project code inside the startup hook. Inaccessible ancestor trees are skipped. Resume, clear, and
+Startup does not require a separate agent-side proof sweep. Direct `kt info` includes its proof result, which needs no automatic repeat. Project proof commands never execute inside the startup hook. Inaccessible ancestor trees are skipped. Resume, clear, and
 compact lifecycle sources count as startup refreshes where the harness supports
 them. An exact local tree without `where/am/i.md` is noted. If no accessible ancestor
 orientation is available, it falls back to the global orientation. A genuinely

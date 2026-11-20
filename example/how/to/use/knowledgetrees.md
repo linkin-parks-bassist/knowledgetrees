@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T15:42:12+11:00"
+revised_at: "2026-11-20T14:03:18+11:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
@@ -35,7 +35,7 @@ Edit structured `source` or use `kt_read(raw=true)`, preserving directives. Chec
 
 `kt init [ORIENTATION]` creates a neutral `.knowledge/` tree in the working directory with empty `how/`, `what/`, `where/`, `why/`, `does/`, and `is/` branches plus `where/am/i.md`; it assumes no project lifecycle. `kt init --project [ORIENTATION]` additionally creates empty spec and plan leaves for a repository project. The optional argument becomes the literal contents of `where/am/i.md`. Both forms register the new tree under `ask` without granting cross-project access and refuse an existing tree.
 
-The startup hook injects proof-free `kt info --no-prove` output at startup and lifecycle refreshes: this procedure, every accessible `where/am/i.md` belonging to a `.knowledge/` tree on the directory chain from `~` down to the working directory in descending order, and the accessible path dictionary. The hook never executes project proof commands. Before other work, call `kt_prove` for the exact local root (shell fallback: `kt prove --local`), or for the global root when there is no exact local tree, and consume the complete result. A brown result activates the mandatory brown-leaf protocol below. If startup context is unavailable or oversized, call `kt_info` (shell fallback: `kt info`) and consume its complete output; direct `kt info` still includes the proof result. Ancestor presentation does not make those trees lookup roots: access is evaluated from the working directory, and inaccessible ancestors are skipped. An exact local tree without an orientation is noted; if no accessible ancestor orientation is available, startup uses the global orientation. Retrieve spec, plan, and other leaves only when the task needs them.
+The startup hook injects proof-free `kt info --no-prove` output at startup and lifecycle refreshes: this procedure, every accessible `where/am/i.md` belonging to a `.knowledge/` tree on the directory chain from `~` down to the working directory in descending order, and the accessible path dictionary. The hook never executes project proof commands. Startup does not require a separate agent-side proof sweep. Direct `kt info` already runs proofs; consume that result without repeating the check. A brown result activates the mandatory brown-leaf protocol below. If startup context is unavailable or oversized, call `kt_info` (shell fallback: `kt info`) and consume its complete output; direct `kt info` still includes the proof result. Ancestor presentation does not make those trees lookup roots: access is evaluated from the working directory, and inaccessible ancestors are skipped. An exact local tree without an orientation is noted; if no accessible ancestor orientation is available, startup uses the global orientation. Retrieve spec, plan, and other leaves only when the task needs them.
 
 ## Tools first, shell as fallback
 

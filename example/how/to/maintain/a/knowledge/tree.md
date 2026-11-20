@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-18T15:27:48+11:00"
+revised_at: "2026-11-20T14:03:24+11:00"
 name: "knowledgetrees-maintenance"
 description: "Use for proof checks, root setup, stale knowledge, and task completion; bring affected trees to the current frontier and keep the plan to remaining steps."
 ---
@@ -79,8 +79,7 @@ infrastructure directory `.tools/`; scripts otherwise belong outside the tree.
 ## Proof checks and falsification
 
 Call `kt_prove` (shell fallback: `kt prove`), which runs the proof engine built into the installed kt CLI. Prefer its `root` argument and exact path-component tokens for scoped checks; omit `stamp` for a read-only sweep.
-Use `--root ROOT` for an explicit root. ROOT is the exact allowed knowledge-tree directory shown by `kt roots` (normally PROJECT/.knowledge), not the containing repository directory. If a mistaken repository path returns access-required, correct it to the already allowed tree root; do not grant access to a new root merely to repair that argument. Check the current local root during bootstrap
-and on entry into a new project scope. Do not enumerate or sweep every accessible
+Use `--root ROOT` for an explicit root. ROOT is the exact allowed knowledge-tree directory shown by `kt roots` (normally PROJECT/.knowledge), not the containing repository directory. If a mistaken repository path returns access-required, correct it to the already allowed tree root; do not grant access to a new root merely to repair that argument. Startup requires no separate proof sweep; consume any existing `kt info` proof result. Do not enumerate or sweep every accessible
 root at startup; broader answers are checked when needed. Supplied orientation
 content need not be reread. Before consequential use, after proof changes, when
 focus narrows, and before completing materially affected work, check relevant exact

@@ -53,8 +53,8 @@ def main():
                                if harness in ("codex", "claude") else result["additionalContext"])
                     assert "Canonical procedure fixture." in context
                     assert "Project orientation fixture." in context
-                    assert "the startup hook does not execute project proof commands" in context
-                    assert 'kt_prove with scope="local"' in context
+                    assert "proof check required" not in context
+                    assert "kt_prove" not in context
                     assert "Proofs: " not in context
                     assert not proof_marker.exists(), "startup hooks must never execute project proofs"
             # Claude Code drops hook context past ~10,000 characters, so oversized `kt info` output is
@@ -73,8 +73,8 @@ def main():
             context = fallback["hookSpecificOutput"]["additionalContext"]
             assert "kt info failed" not in context and "Canonical procedure fixture." in context
             assert "no accessible ancestor .knowledge orientation" in context
-            assert "the startup hook does not execute project proof commands" in context
-            assert 'kt_prove with scope="global"' in context
+            assert "proof check required" not in context
+            assert "kt_prove" not in context
             assert "Proofs: " not in context
             # A genuinely unusable `kt info` run (no global procedure) is still reported, not hidden.
             (global_root / "how/to/use/knowledgetrees.md").unlink()

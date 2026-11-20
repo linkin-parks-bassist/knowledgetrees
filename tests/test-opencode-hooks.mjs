@@ -30,7 +30,7 @@ try {
   assert.equal(startup.system[0], "existing harness instructions");
   assert.match(startup.system[1], /Knowledge-tree startup: proof-free `kt info --no-prove` output follows/);
   assert.match(startup.system[1], /Project orientation fixture/);
-  assert.match(startup.system[1], /Before other work, invoke kt_prove with scope="local"/);
+  assert.doesNotMatch(startup.system[1], /Before other work, invoke kt_prove|proof check required/);
   assert.doesNotMatch(startup.system[1], /\nLeaves: \d+ total/);
   assert.match(startup.system[1], /global:how\/to\/use\/knowledgetrees.md/);
   await plugin["experimental.chat.system.transform"]({ sessionID: "one" }, startup);
