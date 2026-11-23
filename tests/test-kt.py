@@ -157,6 +157,15 @@ def main():
         assert "no_matches" in run("where", "is", "unfindablezzz", expected=1)
         run("how", "_", "to", expected=2)
         assert "no_matches" in run("find", "zzzzunfindable", expected=1)
+        # A bare topic that is neither a command nor a question is searched, not rejected
+        # with an argparse usage dump that looks like a broken tool.
+        bare = subprocess.run([sys.executable, str(SCRIPT), "knowledge", "leaves"], cwd=project, env=env,
+                              text=True, capture_output=True)
+        assert bare.returncode == 0 and "matches=" in bare.stdout, (bare.stdout, bare.stderr)
+        assert "not a command" in bare.stderr and "kt find" in bare.stderr
+        typo = subprocess.run([sys.executable, str(SCRIPT), "proof"], cwd=project, env=env,
+                              text=True, capture_output=True)
+        assert typo.returncode == 2 and "Did you mean" in typo.stderr and "'prove'" in typo.stderr, typo.stderr
         assert run("open", "global:" + leaf) == content
         assert run("open", leaf).startswith("---")
         assert "Project: answer" in run("open", "project:" + leaf)

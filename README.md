@@ -146,7 +146,12 @@ harness adds its own server prefix, such as `mcp__knowledgetrees__read` or
 | Access | `knowledgetrees.access_status`, `knowledgetrees.access_request`, `knowledgetrees.access_confirm`, `knowledgetrees.access_revoke` |
 
 `knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` can target an approved root
-directly. Useful discovery, inspection, and access results include structured
+directly. `knowledgetrees.lookup` walks a question that starts with `how`, `where`,
+`when`, `what`, `why`, `who`, `which`, `does`, or `is`; any other phrase is ranked
+keyword search, like `knowledgetrees.find`, and says so. Leaves are addressed by the
+root-qualified `address` that kt returns, not by filesystem path, and calls are
+checked against the advertised schema so unknown or missing argument names are
+named back. Useful discovery, inspection, and access results include structured
 content. Four MCP prompts—`frontier_review`, `garden`, `verify_leaf`, and
 `revoke_access`—appear as slash commands where supported.
 

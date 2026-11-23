@@ -27,7 +27,7 @@ not an operational orientation.
 - `why/` explains layout through `why/is/the/example/visible.md`, and lookup latency through
   `why/is/kt/slow/on/a/miss.md`.
 
-Harness integration (startup and turn-end maintenance hooks for four CLIs, and the MCP tools) is documented in the distributable `how/to/use/knowledgetree/hooks.md` and `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`; its repository-specific contract is in `what/is/the/spec.md`.
+Harness integration (startup and turn-end maintenance hooks for four CLIs, and the MCP tools) is documented in the distributable `example/how/to/use/knowledgetree/hooks.md` and `example/how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`; its repository-specific contract is in `what/is/the/spec.md`.
 
 Reusable procedures live in the global root and distributable `example/`, not in
 this repository's spine leaves.

@@ -29,7 +29,8 @@ INSTRUCTIONS = (
     "Knowledge trees: these tools are the way in. Use them instead of the kt shell command or cat/grep/find on "
     ".knowledge files; the shell is only a fallback when these tools are unavailable. Look up before you search "
     "elsewhere (knowledgetrees.lookup with how to/where is/what is/..., knowledgetrees.find, knowledgetrees.grep for exact text). A leaf is read whole "
-    "and comes back with its stored Revision hash. Compose short leaves by reusing focused canonical owners through "
+    "and comes back with its stored Revision hash. Whole reads, rewrites, renewals, removal and undo take the root-qualified address kt returned, "
+    "not a filesystem path; unknown or missing tool arguments are rejected with the accepted names. Compose short leaves by reusing focused canonical owners through "
     "standalone ![[address]] directives; reads assemble their current answers in marked regions with source/revision provenance. "
     "use structured source or knowledgetrees.read raw=true when rewriting, preserving directives and excluding generated regions. "
     "Checks, proofs and audits never expand references. A notice leads yellow or brown leaves. A yellow leaf is "
@@ -76,7 +77,9 @@ TOOLS = [
     tool("lookup", "Look up by question",
          "Look something up by natural question (instead of `kt how to ...` in the shell). Start with where is, how to, "
          "when to, what is, why is/does, does, or is. An exact hit returns the leaf itself; otherwise ranked matches. "
-         "An exact hit is always the complete leaf answer plus its Revision hash; ranked excerpts are selectors, not "
+         "A question that does not start with one of those words is treated as ranked keyword search, the same as "
+         "knowledgetrees.find, and says so. An exact hit is always the complete leaf answer plus its Revision hash; "
+         "ranked excerpts are selectors, not "
          "partial reads. `how to _` lists a branch. A miss is not proof of absence; retry other terms.",
          {"question": {"type": "string", "description": "e.g. how to expose structured knowledge-tree edits"}},
          ["question"], read_only=True),
@@ -241,6 +244,8 @@ TOOLS = [
                     "description": "The exact scope the user authorized"}},
          ["request_id", "scope"]),
 ]
+
+SCHEMAS = {entry["name"]: entry["inputSchema"] for entry in TOOLS}
 
 ACCESS_CHOICES = {
     "session": ("Allow for this agent session", "session", False),
@@ -428,8 +433,23 @@ def tool_info(arguments):
     return report(run_kt("--lean", "info", timeout=120), "kt info")
 
 
+def question_starts():
+    """The CLI owns which leading words select branch-walking question lookup."""
+    return kt_namespace().get("QUESTION_STARTS", {"how", "where", "when", "what",
+                                                 "why", "who", "which", "does", "is"})
+
+
 def tool_lookup(arguments):
-    completed = run_kt("--lean", *words(arguments, "question"))
+    terms = words(arguments, "question")
+    # A bare topic is not a question. Searching it is what the caller meant, and
+    # failing with an argparse usage dump teaches nothing; say what happened.
+    if terms[0].casefold() not in question_starts():
+        text, structured = tool_find({"terms": " ".join(terms)})
+        note = (f"'{' '.join(terms)}' does not begin with a question word "
+                f"({', '.join(sorted(question_starts()))}), so this is ranked keyword search "
+                "(knowledgetrees.find), not question walking. Ask with a question word for branch lookup.\n")
+        return note + text, {**structured, "interpreted_as": "find"}
+    completed = run_kt("--lean", *terms)
     exact = re.search(r"^kt: exact (\S+)$", completed.stderr, re.M)
     if completed.returncode == 0 and exact:
         text, structured = tool_read({"address": exact[1]})
@@ -1111,6 +1131,20 @@ def prompt_get(params):
 def result_for(name, arguments):
     if name not in HANDLERS or not isinstance(arguments, dict):
         raise ToolError("unknown tool or malformed arguments")
+    schema = SCHEMAS[name]
+    accepted = sorted(schema.get("properties", {}))
+    unknown = [key for key in arguments if key not in accepted]
+    if unknown:
+        named = []
+        for key in unknown:
+            close = difflib.get_close_matches(key, accepted, n=1)
+            named.append(f"{key} (did you mean {close[0]}?)" if close else key)
+        raise ToolError(f"unknown argument(s) for {name}: {', '.join(named)}. "
+                        f"Accepted: {', '.join(accepted) or 'none'}")
+    missing = [key for key in schema.get("required", []) if key not in arguments]
+    if missing:
+        raise ToolError(f"missing required argument(s) for {name}: {', '.join(missing)}. "
+                        f"Accepted: {', '.join(accepted) or 'none'}")
     outcome = HANDLERS[name](arguments)
     return outcome if isinstance(outcome, tuple) else (outcome, None)
 

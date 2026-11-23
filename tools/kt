@@ -1102,6 +1102,9 @@ def audit_command(args):
 
 
 QUESTION_STARTS = {"how", "where", "when", "what", "why", "who", "which", "does", "is"}
+COMMAND_NAMES = {"info", "init", "find", "open", "dict", "rewrite", "renew", "rm", "mv",
+                 "combine", "add", "grep", "status", "audit", "roots", "register",
+                 "access", "grants", "actor", "permissions", "prove"}
 
 
 def question(arguments):
@@ -2937,8 +2940,24 @@ def main():
             pass  # a broken access file is reported by the command that needs it
     if arguments and arguments[0] == "prove":
         return prove(arguments[1:])
-    if arguments and arguments[0].split() and arguments[0].split()[0].casefold() in QUESTION_STARTS:
+    first = arguments[0].split()[0].casefold() if arguments and arguments[0].split() else ""
+    if first in QUESTION_STARTS:
         return question(arguments)
+    # A bare multi-word topic is not a question. Search it instead of dumping
+    # argparse usage: callers almost always meant `kt find`, and a miss is honest
+    # data. A single unknown word stays an error so command typos are not hidden.
+    if (first and not arguments[0].startswith("-") and first not in COMMAND_NAMES
+            and not any(argument.startswith("-") for argument in arguments)):
+        if len(arguments) > 1:
+            print(f"kt: {' '.join(arguments)!r} is not a command or question; searching it as words (kt find)",
+                  file=sys.stderr)
+            return find(argparse.Namespace(terms=arguments, min_coverage=0.6, limit=10, branch=None))
+        close = difflib.get_close_matches(first, sorted(COMMAND_NAMES), n=2)
+        hint = f" Did you mean {' or '.join(repr(name) for name in close)}?" if close else ""
+        print(f"kt: {arguments[0]!r} is not a command or question word.{hint} "
+              f"Search words with `kt find {' '.join(arguments)}`, or ask `kt how to ...`.",
+              file=sys.stderr)
+        return 2
     parser = command_parser()
     args = parser.parse_args(arguments)
     if args.command != "permissions" and args.dangerously_skip_permissions:

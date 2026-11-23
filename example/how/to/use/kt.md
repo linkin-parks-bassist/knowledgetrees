@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:05:19+11:00"
+revised_at: "2026-11-23T12:13:10+11:00"
 ---
 
 This is the shell reference for `kt`. When you have the `knowledgetrees.*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
@@ -45,7 +45,10 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   are also accepted. Restricted and force-private material remains excluded.
 - Lookup: `kt how to rewrite a knowledge leaf` or `kt find "rewrite knowledge leaf"`.
   Both search permitted active roots; neither accepts `--root`. Use `--limit 5`
-  to bound search output without piping away the command exit status.
+  to bound search output without piping away the command exit status. A first word
+  that is neither a command nor a question word (`how`, `where`, `when`, `what`,
+  `why`, `who`, `which`, `does`, `is`) is searched as words with a note, matching
+  `kt find`, rather than failing with usage output.
 - Exact text: `kt grep PATTERN` is a literal, case-sensitive text search over every permitted root, front matter included, printing `ADDRESS:LINE: text` (exit 1 on no match). `-E`/`--regex` uses a Python regular expression, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps output. Use `--` before a pattern that starts with `-`. It respects root access like `kt find` and is not semantic; use it to find every place that states a fact.
 - Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` gives access back (user's terminal). Approvals whose tree no longer exists are dropped automatically.
 - Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher identity. `kt actor bot-name allow` authorizes it across working directories and future registrations, without changing project grants. Inspect/reset with `kt actor bot-name [reset]`. Root deny/force-private still win; unconfigured identities grant nothing.

@@ -269,6 +269,12 @@ def main():
         assert "kt: exact" not in text and re.search(r"^Revision: [a-f0-9]{64}$", text, re.M)
         error, text = tool("lookup", question="-h what is")
         assert error and "must not start" in text
+        error, text = tool("lookup", question="Whole new body")
+        assert not error and "ranked keyword search" in text and address in text, text
+        error, text = tool("read", path=address)
+        assert error and "unknown argument(s)" in text and "address" in text, text
+        error, text = tool("rewrite", address=address, answer="Stale.")
+        assert error and "missing required argument(s)" in text and "revision" in text, text
         error, text = tool("find", terms="Whole body", limit=2)
         assert not error and "local:what/is/the/fixture.md" in text
         error, text = tool("find", terms="zzzunfindablezzz")
