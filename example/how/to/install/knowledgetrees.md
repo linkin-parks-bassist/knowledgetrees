@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:35+11:00"
+revised_at: "2026-11-23T12:48:15+11:00"
 ---
 
 From a complete repository checkout, run `./install`. Preview the targets without
@@ -38,7 +38,7 @@ reconciliation, maintenance, or ingestion leaf, with discovery metadata in that 
 leaf. The shared copies are discovered by Codex; all five names are enabled in OpenCode permissions.
 Quit and restart clients after installation or updates to refresh hooks and catalogs.
 
-The installer also deploys the MCP server `~/.knowledge/.tools/kt-mcp` and registers it: Codex in `~/.codex/config.toml`, OpenCode under `mcp` in `opencode.json`, Copilot CLI in `~/.copilot/mcp-config.json`, and Claude Code through `claude mcp add --scope user` (printed as a manual command when the `claude` CLI is absent). Existing `knowledgetrees` registrations and other servers are left alone. The OpenCode entry is added without a separate prompt, under the write access the `[n/Y]` consent already discloses. `--hooks-only` refreshes it too. See `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
+The installer also deploys the MCP server `~/.knowledge/.tools/kt-mcp` and registers it: Codex in `~/.codex/config.toml`, OpenCode's native config (V2 `mcp.servers.knowledgetrees`; V1 `mcp.knowledgetrees`; an existing V2 config wins over a V1 leftover), Copilot CLI in `~/.copilot/mcp-config.json`, and Claude Code through `claude mcp add --scope user` (printed as a manual command when the `claude` CLI is absent). Existing `knowledgetrees` registrations and other servers are left alone. The OpenCode entry is added without a separate prompt, under the write access the `[n/Y]` consent already discloses. `--hooks-only` refreshes it too. See `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
 
 Installation is idempotent when installed content is unchanged. Differing existing
 leaves or bootstrap skill bodies cause a preflight failure; inspect the differences

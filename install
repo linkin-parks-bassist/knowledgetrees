@@ -167,7 +167,96 @@ def codex_config_without_skills(current: str, skill_paths: list[Path]) -> str:
     return updated
 
 
-def opencode_config_text(current: str, target_home: Path) -> str:
+def opencode_looks_v2(config: dict) -> bool:
+    mcp = config.get("mcp")
+    return ((isinstance(mcp, dict) and isinstance(mcp.get("servers"), dict))
+            or isinstance(config.get("permissions"), list)
+            or isinstance(config.get("plugins"), list))
+
+
+def opencode_config_path(target_home: Path) -> Path:
+    """Use the native config a versioned XDG wrapper already uses, not a V1 leftover."""
+    xdg = os.environ.get("XDG_CONFIG_HOME")
+    if xdg and target_home == Path.home().resolve():
+        return Path(xdg) / "opencode" / "opencode.json"
+    default = target_home / ".config" / "opencode" / "opencode.json"
+    candidates = [target_home / ".config" / "opencode" / "opencode.json"]
+    candidates += sorted((target_home / ".config").glob("*/opencode/opencode.json"))
+    for candidate in candidates:
+        if candidate.is_file():
+            try:
+                if opencode_looks_v2(json.loads(candidate.read_text())):
+                    return candidate
+            except (OSError, ValueError):
+                continue
+    return default
+
+
+def ensure_v2_rule(rules: list, action: str, resource: str, effect: str) -> None:
+    """Keep effect precedence without duplicating an already-correct rule."""
+    matching = [rule for rule in rules if isinstance(rule, dict)
+                and rule.get("action") == action and rule.get("resource") == resource]
+    if any(rule.get("effect") == effect for rule in matching):
+        return
+    if matching:
+        matching[-1]["effect"] = effect
+    else:
+        rules.append({"action": action, "resource": resource, "effect": effect})
+
+
+def opencode_v2_config_text(current: str, target_home: Path, plugin_dir: Path | None = None) -> str:
+    config = json.loads(current) if current.strip() else {}
+    if not isinstance(config, dict):
+        raise ValueError("OpenCode configuration must be a JSON object")
+    original = copy.deepcopy(config)
+    permissions = config.setdefault("permissions", [])
+    if not isinstance(permissions, list):
+        raise ValueError("OpenCode 2 permissions must be a list")
+    scoped = {name: str(target_home / name) + "/**" for name in (".knowledge", ".agents")}
+    rules = [("read", scoped[".knowledge"], "allow"),
+             ("read", scoped[".agents"], "allow"),
+             ("external_directory", scoped[".knowledge"], "allow"),
+             ("external_directory", scoped[".agents"], "allow"),
+             ("edit", scoped[".knowledge"], "allow"),
+             ("edit", scoped[".agents"], "ask")]
+    rules += [("skill", name, "allow") for name in SKILL_LEAVES]
+    for action, resource, effect in rules:
+        ensure_v2_rule(permissions, action, resource, effect)
+    skills = config.setdefault("skills", [])
+    if not isinstance(skills, list):
+        raise ValueError("OpenCode 2 skills must be a list")
+    shared = str(target_home / ".agents" / "skills")
+    if shared not in skills:
+        skills.append(shared)
+    if plugin_dir is not None:
+        plugins = config.setdefault("plugins", [])
+        if not isinstance(plugins, list):
+            raise ValueError("OpenCode 2 plugins must be a list")
+        if str(plugin_dir) not in plugins:
+            plugins.append(str(plugin_dir))
+    unchanged = json.dumps(config, ensure_ascii=False) == json.dumps(original, ensure_ascii=False)
+    return current if unchanged else json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+
+
+def opencode_v2_plugin_text(current: str, plugin_dir: Path) -> str:
+    config = json.loads(current)
+    plugins = config.setdefault("plugins", [])
+    if not isinstance(plugins, list):
+        raise ValueError("OpenCode 2 plugins must be a list")
+    if str(plugin_dir) in plugins:
+        return current
+    plugins.append(str(plugin_dir))
+    return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+
+
+def opencode_config_text(current: str, target_home: Path, plugin_dir: Path | None = None) -> str:
+    config = json.loads(current) if current.strip() else {}
+    if opencode_looks_v2(config):
+        return opencode_v2_config_text(current, target_home, plugin_dir)
+    return opencode_v1_config_text(current, target_home)
+
+
+def opencode_v1_config_text(current: str, target_home: Path) -> str:
     config = json.loads(current) if current.strip() else {}
     if not isinstance(config, dict):
         raise ValueError("OpenCode configuration must be a JSON object")
@@ -215,7 +304,20 @@ def codex_mcp_text(current: str, server: Path) -> str:
 
 def opencode_mcp_text(current: str, server: Path) -> str:
     config = json.loads(current) if current.strip() else {}
-    if not isinstance(config, dict) or not isinstance(config.get("mcp", {}), dict):
+    if not isinstance(config, dict):
+        raise ValueError("OpenCode configuration must be an object")
+    if opencode_looks_v2(config):
+        mcp = config.setdefault("mcp", {})
+        if not isinstance(mcp, dict):
+            raise ValueError("OpenCode 2 mcp field must be an object")
+        servers = mcp.setdefault("servers", {})
+        if not isinstance(servers, dict):
+            raise ValueError("OpenCode 2 mcp.servers must be an object")
+        if "knowledgetrees" in servers:
+            return current
+        servers["knowledgetrees"] = {"type": "local", "command": ["python3", str(server)], "disabled": False}
+        return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
+    if not isinstance(config.get("mcp", {}), dict):
         raise ValueError("OpenCode configuration must be an object whose mcp field is an object")
     if "knowledgetrees" in config.setdefault("mcp", {}):
         return current
@@ -311,7 +413,8 @@ def claude_settings_bytes(settings_path: Path, handler: Path) -> tuple[bytes, in
     return (current if config == original else json.dumps(config, indent=2) + "\n").encode(), mode
 
 
-def hook_installs(repository: Path, target_home: Path) -> list[tuple[Path, bytes, int]]:
+def hook_installs(repository: Path, target_home: Path,
+                  opencode_plugin: tuple[Path, bytes] | None = None) -> list[tuple[Path, bytes, int]]:
     """Preflight adapters and merge Codex hooks without replacing unrelated hooks."""
     handler = target_home / ".knowledge/.tools/kt-hooks"
     codex_path = target_home / ".codex/hooks.json"
@@ -371,13 +474,15 @@ def hook_installs(repository: Path, target_home: Path) -> list[tuple[Path, bytes
                for name, event in (("sessionStart", "start"), ("agentStop", "stop"))}}
     claude_path = target_home / ".claude/settings.json"
     claude_bytes, claude_mode = claude_settings_bytes(claude_path, handler)
-    return [
+    files = [
         (handler, (repository / "tools/kt-hooks").read_bytes(), 0o755),
-        (target_home / ".config/opencode/plugins/knowledgetrees.js", (repository / "tools/kt-opencode.mjs").read_bytes(), 0o644),
         (codex_path, codex_bytes, 0o600),
         (claude_path, claude_bytes, claude_mode),
         (target_home / ".copilot/hooks/knowledgetrees.json", (json.dumps(copilot, indent=2) + "\n").encode(), 0o600),
     ]
+    if opencode_plugin:
+        files.insert(1, (opencode_plugin[0], opencode_plugin[1], 0o644))
+    return files
 
 
 def initial_orientation() -> bytes:
@@ -479,15 +584,28 @@ def main(arguments: list[str] | None = None) -> int:
     conflicts: list[Path] = []
     file_targets = [destination for _source, destination, _content in leaf_installs]
     file_targets.extend((kt_target, kt_command, *skill_targets, *retired_codex_skills, *retired_leaves))
+    mcp_server = knowledge_root / ".tools" / "kt-mcp"
+    copilot_mcp = target_home / ".copilot" / "mcp-config.json"
+    opencode_config = opencode_config_path(target_home)
+    try:
+        opencode_existing = json.loads(opencode_config.read_text()) if opencode_config.is_file() else {}
+    except (OSError, ValueError):
+        opencode_existing = {}
+    opencode_v2 = opencode_looks_v2(opencode_existing) if isinstance(opencode_existing, dict) else False
+    opencode_config_dir = opencode_config.parent
+    opencode_plugin_dir = opencode_config_dir / "plugins" / "knowledgetrees" if opencode_v2 else None
+    opencode_plugin = (
+        (opencode_plugin_dir / "index.mjs", (repository / "tools/kt-opencode2.mjs").read_bytes(), 0o644)
+        if opencode_v2 else
+        (opencode_config_dir / "plugins" / "knowledgetrees.js", (repository / "tools/kt-opencode.mjs").read_bytes(), 0o644)
+    )
     hook_files = []
     if not args.no_hooks:
         try:
-            hook_files = hook_installs(repository, target_home)
+            hook_files = hook_installs(repository, target_home, opencode_plugin)
         except (OSError, ValueError, TypeError) as error:
             print(f"error: cannot safely prepare knowledge-tree hooks: {error}", file=sys.stderr)
             return 2
-    mcp_server = knowledge_root / ".tools" / "kt-mcp"
-    copilot_mcp = target_home / ".copilot" / "mcp-config.json"
     if not args.no_mcp:
         try:
             hook_files.append((mcp_server, (repository / "tools/kt-mcp").read_bytes(), 0o755))
@@ -504,7 +622,6 @@ def main(arguments: list[str] | None = None) -> int:
     for destination in file_targets:
         invalid_targets.extend(parent for parent in destination.parents
                                if path_exists(parent) and not parent.is_dir())
-    opencode_config = target_home / ".config" / "opencode" / "opencode.json"
     for destination in (target_home / "AGENTS.md", target_home / ".codex" / "config.toml", opencode_config):
         if path_exists(destination) and not destination.is_file():
             invalid_targets.append(destination)
@@ -558,7 +675,11 @@ def main(arguments: list[str] | None = None) -> int:
     opencode_storage = writable_target(opencode_config)
     opencode_current = opencode_storage.read_text() if opencode_storage.is_file() else ""
     try:
-        opencode_updated = opencode_current if args.hooks_only else opencode_config_text(opencode_current, target_home)
+        if args.hooks_only:
+            opencode_updated = (opencode_v2_plugin_text(opencode_current, opencode_plugin_dir)
+                                if opencode_v2 and opencode_plugin_dir else opencode_current)
+        else:
+            opencode_updated = opencode_config_text(opencode_current, target_home, opencode_plugin_dir)
         opencode_final = opencode_updated if args.no_mcp else opencode_mcp_text(opencode_updated, mcp_server)
     except (ValueError, TypeError) as error:
         print(f"error: cannot safely merge OpenCode configuration: {error}", file=sys.stderr)

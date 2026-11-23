@@ -1,9 +1,9 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:38+11:00"
+revised_at: "2026-11-23T12:47:05+11:00"
 ---
 
-Run `python3 -B tests/test-install.py`. It uses temporary target homes and checks dry-run and consent behavior, knowledge installation, orientation preservation, legacy `AGENTS.md` cleanup, configuration merging, idempotency, conflict refusal, forced replacement, proof execution, and hardlink identity. Knowledge-tree skill entry points must exist in the shared `.agents` catalog and Claude Code's `.claude` catalog; Codex-local copies and their exact explicit registrations must be absent. The test also runs `sync-kt-instructions.py` against the temporary home to ensure instruction refresh cannot recreate retired Codex-local copies.
+Run `python3 -B tests/test-install.py`. It uses temporary target homes and checks dry-run and consent behavior, knowledge installation, orientation preservation, legacy `AGENTS.md` cleanup, configuration merging in both OpenCode layouts (an existing V2 document with `mcp.servers`, `permissions`, `plugins` and `skills` wins over a V1 leftover), idempotency, conflict refusal, forced replacement, proof execution, and hardlink identity. Knowledge-tree skill entry points must exist in the shared `.agents` catalog and Claude Code's `.claude` catalog; Codex-local copies and their exact explicit registrations must be absent. The test also runs `sync-kt-instructions.py` against the temporary home to ensure instruction refresh cannot recreate retired Codex-local copies.
 
 Hook integration verifies the startup and turn-end maintenance definitions (Claude Code and Codex `SessionStart`/`Stop`, Copilot `sessionStart`/`agentStop`, and the OpenCode plugin) while preserving unrelated hooks, keys, and file modes and refusing malformed configuration before writes. It checks that reinstalling neither duplicates managed `Stop` entries nor keeps formerly managed prompt, post-tool, and failure hooks. `--hooks-only` preserves customized leaves, hardlinks, registrations, and permissions.
 

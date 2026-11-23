@@ -49,6 +49,13 @@ automatic writes to `~/.knowledge/**`, and possible exposure of retrieved conten
 to the configured model provider. Edits to `~/.agents/**` remain approval-gated.
 Declining or EOF cancels before installation changes.
 
+OpenCode registration follows the client's native layout: an existing V2 document
+(`mcp.servers`, `plugins`, `permissions`, `skills`) wins over a V1 leftover, and an
+active `XDG_CONFIG_HOME` wins for the real home. V2 gets `mcp.servers.knowledgetrees`,
+its plugin directory in `plugins`, list-form permissions, and `~/.agents/skills`;
+V1 keeps `mcp.knowledgetrees` and its `permission` object. Both preserve unrelated
+configuration and existing registrations.
+
 | Option | Effect |
 | --- | --- |
 | `--dry-run` | Preview targets and conflicts without writing |

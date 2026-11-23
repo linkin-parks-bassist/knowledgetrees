@@ -54,7 +54,11 @@ INSTRUCTIONS = (
 
 def tool(name, title, description, properties=None, required=(), *, read_only=False, destructive=False,
          idempotent=False):
-    schema = {"type": "object", "additionalProperties": False, "properties": properties or {}}
+    # OpenCode 2's execute bridge validates before dispatch. With a closed schema it
+    # drops undeclared keys, so a wrong name arrives as an empty argument object and
+    # the caller cannot see what it sent. The server validates names itself and gives
+    # a precise accepted list, so advertise an open object to preserve that evidence.
+    schema = {"type": "object", "additionalProperties": True, "properties": properties or {}}
     if required:
         schema["required"] = list(required)
     return {"name": name, "title": title, "description": description, "inputSchema": schema,

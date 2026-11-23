@@ -326,6 +326,40 @@ def main() -> None:
         run("--home", str(broken), expected=2)
         assert not (broken / ".knowledge").exists()
 
+    with tempfile.TemporaryDirectory(prefix="knowledgetrees-install-v2-") as temporary:
+        home = Path(temporary) / "user"
+        config = home / ".config/opencode2/opencode/opencode.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({
+            "model": "example/v2-model",
+            "mcp": {"servers": {"unrelated": {"type": "local", "command": ["true"], "disabled": True}}},
+            "permissions": [{"action": "*", "resource": "*", "effect": "allow"}],
+            "plugins": [], "skills": [],
+        }, indent=2) + "\n")
+        run("--home", str(home))
+        v2 = json.loads(config.read_text())
+        assert v2["model"] == "example/v2-model", "V2 config must be merged, not replaced"
+        assert v2["mcp"]["servers"]["unrelated"]["disabled"] is True
+        server = home / ".knowledge/.tools/kt-mcp"
+        assert v2["mcp"]["servers"]["knowledgetrees"] == {
+            "type": "local", "command": ["python3", str(server)], "disabled": False}
+        plugin_dir = home / ".config/opencode2/opencode/plugins/knowledgetrees"
+        assert str(plugin_dir) in v2["plugins"]
+        assert (plugin_dir / "index.mjs").read_bytes() == (REPOSITORY / "tools/kt-opencode2.mjs").read_bytes()
+        assert str(home / ".agents/skills") in v2["skills"]
+        rules = {(rule["action"], rule["resource"], rule["effect"]) for rule in v2["permissions"]}
+        for name in (".knowledge", ".agents"):
+            pattern = str(home / name) + "/**"
+            assert ("read", pattern, "allow") in rules
+            assert ("external_directory", pattern, "allow") in rules
+        assert ("edit", str(home / ".knowledge") + "/**", "allow") in rules
+        assert ("edit", str(home / ".agents") + "/**", "ask") in rules
+        assert ("skill", "knowledgetrees", "allow") in rules
+        assert not (home / ".config/opencode/opencode.json").exists(), "V1 config must not be invented"
+        rerun = run("--home", str(home), answer="")
+        assert "[n/Y]" not in rerun.stdout, "reinstall must be idempotent"
+        assert json.loads(config.read_text()) == v2
+
     print("installer integration checks passed")
 
 

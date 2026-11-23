@@ -94,6 +94,7 @@ def main():
         listed = {t["name"]: t for t in rpc("tools/list")["result"]["tools"]}
         for name, definition in listed.items():
             hints = definition["annotations"]
+            assert definition["inputSchema"]["additionalProperties"] is True, name
             assert set(hints) >= {"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"} and not hints["openWorldHint"], name
         for name in ("lookup", "find", "grep", "read", "dict", "roots", "status", "audit", "access_status"):
             assert listed[name]["annotations"]["readOnlyHint"] and not listed[name]["annotations"]["destructiveHint"], name
