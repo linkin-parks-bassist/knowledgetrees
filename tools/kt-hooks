@@ -27,7 +27,7 @@ FRONTIER_REVIEW = (
     "Knowledge-tree frontier review: bring each affected tree to the frontier of relevant knowledge. "
     "Recompute affected leaves as the best direct answers now; establish missing current answers; remove "
     "superseded facts and completed-plan history. Do not summarize the turn, preserve research chronology, "
-    "or append discoveries. Split mixed concerns into focused leaves when their questions, owners, or review lifecycles differ; preserve evidence and repair links. The old body is material to reconsider, not a template to extend; Git owns history."
+    "or append discoveries. Where possible, replace portions of long or mixed leaves with ![[address]] inlines or links to new leaves, each owning a distinct atomic portion; preserve evidence and repair links. The old body is material to reconsider, not a template to extend; Git owns history."
 )
 MAINTAIN = (
     "Knowledge-tree maintenance before finishing: invoke the knowledgetrees-maintenance skill "
@@ -40,7 +40,7 @@ MAINTAIN = (
     "events, and protocol identifiers. After "
     "repository work, update the frontier in what/is/the/plan.md: remove completed steps and add "
     "newly planned ones. Rewrite "
-    "answers at their owning paths; split mixed concerns when questions, owners, or review lifecycles differ, preserving evidence and repairing links. Do not summarize the turn or append discoveries, and never duplicate an existing owner. "
+    "answers at their owning paths; where possible, replace portions of long or mixed leaves with ![[address]] inlines or links to new leaves, each owning a distinct atomic portion, preserving evidence and repairing links. Do not summarize the turn or append discoveries, and never duplicate an existing owner. "
     "The old body is material to reconsider, not a template to extend; Git owns chronology. If nothing "
     "leaf-worthy changed, say so in one line and finish. This reminder is rate-limited per "
     "session and grants no write permissions."

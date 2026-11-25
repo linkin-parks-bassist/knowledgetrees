@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:38+11:00"
+revised_at: "2026-11-26T08:23:49+11:00"
 name: "knowledgetrees-reconcile"
 description: "Use after kt misses or reusable discoveries: bring scoped knowledge to its current frontier before continuing; include truthful provenance and eligible proofs."
 ---
@@ -90,7 +90,7 @@ decision; Git owns chronology.
 
 ## Size and provenance
 
-Split a leaf along concerns when its parts answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together, and retain a concise coordinating answer with links or inline composition where joint use matters. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
+Where possible, replace portions of a long or mixed leaf with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion of its content. Cut along concerns: independently useful questions, different owners or review lifecycles, or edits that force reconsidering unrelated material; trimming or rewording cannot repair mixed scope. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
 
 A new leaf gets `status: green` and `revised_at` automatically. `kt prove` records
 the evaluated status and only lowers it; `knowledgetrees.renew` (shell: `kt renew ADDRESS HASH`) records `checked_at` after manual review and is the way back up. Put substantive evidence and origin in the

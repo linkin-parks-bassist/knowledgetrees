@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-23T12:13:10+11:00"
+revised_at: "2026-11-26T08:23:49+11:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
@@ -41,7 +41,7 @@ The startup hook injects proof-free `kt info --no-prove` output at startup and l
 
 When you have the knowledgetrees MCP tools (`knowledgetrees.NAME` here; harnesses add their own prefix, as in `mcp__knowledgetrees__read`), use them instead of the `kt` shell command, and never read `.knowledge` files with `cat`, `grep`, or `find`. A leaf is always read whole: there are no partial reads, ranges, paging, or truncation in MCP or kt. Search excerpts select a candidate and are not reads. Whole reads return the rendered answer and stored `Revision:` hash, plus structured unexpanded `source`. `knowledgetrees.rewrite` advances an existing answer: supply that hash and the complete current answer; stale hashes fail. `knowledgetrees.add` establishes a missing answer. Use `knowledgetrees.audit` to surface structurally suspect bodies for judgment; it skips core operating-instruction paths listed in `how/to/use/kt.md`. Keep leaves short enough to rewrite whole. Use the shell only when the tools are unavailable.
 
-Growth beyond 500 body words bounces once; beyond 1,000 twice; beyond 2,000 three times. Reconsider ownership as well as wording. Split mixed concerns into focused leaves when their questions, owners, or review lifecycles differ. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming alone cannot repair mixed scope. Remove stale content while preserving valid knowledge. Short or shorter answers pass immediately; remaining growth can pass after the bounded rejections. Rejections preserve the leaf and revision, persist across calls, and do not change lifecycle status. Dry runs, unchanged no-ops, and metadata-only changes consume no attempts. See `how/to/rewrite/a/knowledge/leaf.md` for the precise contract.
+Growth beyond 500 body words bounces once; beyond 1,000 twice; beyond 2,000 three times. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming cannot repair mixed scope. Remove stale content while preserving valid knowledge. Short or shorter answers pass immediately; remaining growth can pass after the bounded rejections. Rejections preserve the leaf and revision, persist across calls, and do not change lifecycle status. Dry runs, unchanged no-ops, and metadata-only changes consume no attempts. See `how/to/rewrite/a/knowledge/leaf.md` for the precise contract.
 
 No notice means green. A yellow notice means the leaf is unverified: check its claims against current evidence, then call `knowledgetrees.renew ADDRESS`, your statement that you verified the whole leaf and it is accurate (it requires a whole-leaf read or successful rewrite this session), or repair it with `knowledgetrees.rewrite`.
 

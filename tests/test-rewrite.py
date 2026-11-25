@@ -148,9 +148,10 @@ true
         before = long_leaf.read_bytes()
         bounced = grow(digest, 501, expected=5)
         assert "1 of 1" in bounced.stderr and "at most 500 words" in bounced.stderr
-        assert "Split mixed concerns when their questions, owners, or review lifecycles differ" in bounced.stderr
-        assert "trimming alone cannot repair mixed scope" in bounced.stderr
-        assert "knowledgetrees.add or knowledgetrees.rewrite" in bounced.stderr
+        assert "replace portions of this leaf with references to new leaves" in bounced.stderr
+        assert "distinct atomic portion" in bounced.stderr and "![[address]]" in bounced.stderr
+        assert "alone cannot repair mixed scope" in bounced.stderr
+        assert "knowledgetrees.add (or knowledgetrees.rewrite an existing owner)" in bounced.stderr
         assert long_leaf.read_bytes() == before
         grow(digest, 501)
         digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()

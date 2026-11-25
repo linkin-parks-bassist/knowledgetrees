@@ -115,8 +115,8 @@ TOOLS = [
          ["address"], read_only=True),
     tool("rewrite", "Rewrite a leaf",
          "Rewrite the whole answer with its Revision; preserve valid knowledge. "
-         "Split concerns with different questions, owners, or review lifecycles; trimming cannot repair mixed scope. "
-         "Establish destinations with knowledgetrees.add or this tool, then rewrite the source with links. "
+         "Where possible, move distinct atomic portions to new leaves (knowledgetrees.add or this tool) "
+         "and replace each with a ![[address]] inline or link; trimming cannot repair mixed scope. "
          "Growth beyond 500/1,000/2,000 words bounces once/twice/three times. "
          "Short or shorter answers pass immediately. Omitted metadata persists. Returns diff/revision; previews consume no bounces.",
          {"address": ADDRESS,

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:06:22+11:00"
+revised_at: "2026-11-26T08:23:49+11:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -11,7 +11,7 @@ A tree is the frontier of relevant knowledge for its scope: current and only cur
 
 Nonempty leaves use validated flat Markdown front matter. Automated fields are lifecycle status and `revised_at`; optional expiry, `checked_at`, and reviewed `verifiable` metadata follow the documented lifecycle rules. Complete-body rewrites require the SHA-256 revision from a whole read and preserve omitted metadata unless an explicit lifecycle change is requested. Stale revisions fail under the write lock. Successful rewrites return a reusable committed revision.
 
-Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume the remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count body words excluding metadata; rejections preserve leaf/revision. Remove stale content; preserve valid knowledge. Split concerns when their questions, owners, or review lifecycles differ; trimming alone cannot repair mixed scope. Establish focused destination answers with their evidence before rewriting the source and repairing links. Reconsider the whole answer before retrying; identical retries cannot demonstrate review. Length is a pressure signal, not a diagnosis.
+Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count body words excluding metadata; rejections preserve leaf/revision. Remove stale content; preserve valid knowledge. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion; trimming cannot repair mixed scope. Establish destinations with evidence before rewriting the source and repairing links. Reconsider the whole answer before retrying; identical retries show no review. Length signals pressure, not diagnosis.
 
 The CLI exits 5 for a length bounce; MCP returns a tool error and records no undo entry. Counts persist across calls and process restarts in `rewrite-bounces.sqlite3` under `$XDG_STATE_HOME/knowledgetrees` (default `~/.local/state/knowledgetrees`), outside tree payloads; `KT_REWRITE_STATE_DIR` overrides its directory. Counts are keyed by device/inode and committed revision, so hardlinks share a cycle and changed revisions start fresh. Accepted body rewrites clear their cycle. Dry runs, stale or invalid requests, unchanged no-ops, and metadata-only changes consume no bounces.
 

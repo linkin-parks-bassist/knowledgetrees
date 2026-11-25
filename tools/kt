@@ -1647,14 +1647,15 @@ def rewrite_growth_guard(snapshot, prior_body, replacement):
     # Commit the rejection count before raising; the answer and revision stay intact.
     raise RewriteBounce(
         f"kt: The leaf is long ({old_words} -> {new_words} words); rewrite refused "
-        f"(reconsideration {count} of {budget}). Remove any stale, irrelevant, or 'log-shaped' "
-        "content and make sure the complete answer contains only the frontier of knowledge "
-        "at the time of writing. Preserve still-valid knowledge. Review concern boundaries before retrying. Split "
-        "mixed concerns when their questions, owners, or review lifecycles differ; trimming alone cannot "
-        "repair mixed scope. Establish focused destination answers with knowledgetrees.add or knowledgetrees.rewrite, then rewrite "
-        "the source with links and update affected routes. Keep each claim with its evidence and qualifications. A short answer (at most 500 words) "
-        "or an answer shorter than the current body is accepted immediately. Otherwise, "
-        "reconsider the whole answer before retrying; growth is accepted after these bounded rejections.")
+        f"(reconsideration {count} of {budget}). Where possible, replace portions of this leaf with "
+        "references to new leaves, each owning a distinct atomic portion of this leaf's content: establish "
+        "each one with knowledgetrees.add (or knowledgetrees.rewrite an existing owner), carrying its claims "
+        "with their evidence and qualifications, then replace that portion here with a standalone ![[address]] "
+        "inline where this answer needs the text, or a link where it is optional detail. Trimming or rewording "
+        "alone cannot repair mixed scope. Also remove any stale, irrelevant, or 'log-shaped' content so the "
+        "answer holds only the frontier of knowledge at the time of writing, preserve still-valid knowledge, "
+        "and update affected routes. A short answer (at most 500 words) or an answer shorter than the current "
+        "body is accepted immediately. Otherwise, reconsider the whole answer before retrying; growth is accepted after these bounded rejections.")
 
 
 def rewrite_leaf(args):
@@ -2837,7 +2838,7 @@ def command_parser():
     replacing = commands.add_parser("rewrite", help="rewrite a leaf body using its read revision",
         description="Rewrite the complete answer. Growth beyond 500 words is refused once, "
         "twice above 1,000 and three times above 2,000 words, asking for whole-leaf reconsideration; refusal exits 5 "
-        "without changing the leaf. Split concerns with different questions, owners, or review lifecycles; trimming alone cannot repair mixed scope. Short or shorter answers pass immediately. Dry runs do not consume attempts. "
+        "without changing the leaf. Where possible, move distinct atomic portions into new leaves and replace them with ![[address]] inlines or links; trimming alone cannot repair mixed scope. Short or shorter answers pass immediately. Dry runs do not consume attempts. "
         "--force skips that reconsideration for scripts that copy a leaf from a source of truth; it is not offered to agents through MCP.")
     replacing.set_defaults(handler=rewrite_leaf)
     replacing.add_argument("path", help="existing leaf address")
