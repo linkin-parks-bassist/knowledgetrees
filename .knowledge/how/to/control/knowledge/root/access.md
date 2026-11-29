@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:38+11:00"
+revised_at: "2026-11-29T23:06:47+11:00"
 ---
 
 Knowledge-root access is enforced by the CLI semantic spine and inherited by MCP and hooks. Discovery uses only the exact current-directory tree, the global root, and explicitly registered roots; parent trees are not lookup roots. The presentation-only `kt info` ancestor walk may show accessible orientations without granting discovery access.
@@ -9,48 +9,25 @@ Canonical output identities are `local`, `global`, or an absolute registered roo
 
 ## Policy and grants
 
-Policies are `allow`, `ask`, `deny`, and `force-private`. Exact local scope is implicitly available unless denied. Wider roots default to ask. Force-private roots are omitted outside their exact local scope and override every grant and bypass.
+Policies are `allow`, `allow-on-demand`, `ask`, `deny`, and `force-private`. Exact local scope is implicitly available unless denied. Wider roots default to ask. Force-private roots are omitted outside their exact local scope and override every grant and bypass. `allow-on-demand` authorizes explicit reads (`root:path.md`) without including that root in default `lookup`, `find`, `dict`, or `grep` searches, keeping default lookups minimal.
 
 Grants may be:
 
 - session-scoped, when a stable `KT_SESSION_ID`, `CODEX_THREAD_ID`, or `OPENCODE_SESSION_ID` exists;
 - project-scoped for the exact working directory, optionally including subdirectories;
+- identity-scoped (`KT_ACTOR`), either as an identity default or per-root policy;
 - root-wide.
 
 Choose the least sufficient scope. Session grants expire after seven days. Project/session grants cannot override root policy denial or privacy. Blocked access exits 3 and is not a lookup miss.
 
-The interactive terminal commands remain available for direct administration:
-
-```sh
-kt access global allow --scope project
-kt access global allow --scope session
-kt access global allow --scope all
-kt access /path/to/root force-private
-```
-
-Only the user may authorize an access decision. A direct, unambiguous instruction to see, read, or access a named root, including “grant yourself access,” is explicit authorization once kt resolves that registered label or path. Unless the user requests broader access, use the least sufficient scope, normally project scope for a project task. An agent may then answer the matching terminal confirmation; it asks again only when the root or intended scope is genuinely ambiguous.
-
 ## Actor authority
 
-A trusted launcher may supply `KT_ACTOR=bot-name`. The user authorizes that identity
-with `kt actor bot-name allow`; inspect with `kt actor bot-name`, revoke with
-`kt actor bot-name reset`. The private registry stores `actors` policies of allow,
-ask or deny. An actor grant follows the launcher across directories and future
-registrations; it changes no project/session grants. Root deny and force-private
-remain stronger. Unconfigured identities and MCP client names grant nothing.
-Project revocation cannot remove actor authority. Launcher identity is trusted, not a Unix sandbox.
-Discovery still uses local/global/registered roots; no filesystem scan is added.
+A trusted launcher supplies `KT_ACTOR=identity-name`. Authorize an identity default with `kt actor NAME allow|allow-on-demand|ask|deny|reset`, or scope a grant to a specific root with `--root ROOT`; inspect with `kt actor NAME`. The private registry stores `actors` as either a default string or `{"default": ..., "roots": {"/abs/path": "allow"|"allow-on-demand"|"ask"|"deny"}}`. Deepest matching per-root actor policy wins over actor default, project, and session grants; root `deny` and `force-private` remain stronger. Unconfigured identities and MCP client names grant nothing. Launcher identity is trusted, not a Unix sandbox.
 
 ## MCP flow
 
-`knowledgetrees.access_status` reports effective access and its source in readable and structured form. `knowledgetrees.access_request` accepts an optional preferred scope, resolves policy through the CLI, and asks through harness elicitation. Session is offered only when the harness provides a stable session identity. An accepted choice is applied through the same CLI access functions.
-
-Cancellation, an unrendered prompt, invalid response, client error, or lack of elicitation capability grants nothing. The result may include a structured one-time pending request ID. If the conversation already contains a direct, unambiguous instruction to access the resolved root, that instruction supplies the explicit authorization needed for `knowledgetrees.access_confirm`; use the least sufficient scope unless the user requested a broader one. Otherwise ask for the exact root and scope. Unknown, reused, mismatched, denied, and force-private requests fail.
-
-`knowledgetrees.access_revoke` directly relinquishes the current session grant or exact-project grant. A wider revocation uses elicitation or its own exact one-time continuation after explicit authorization. Reducing authority never requires agents to use the terminal merely because the grant was session-scoped.
+`knowledgetrees.access_status` reports effective access and its source. `knowledgetrees.access_request` asks through harness elicitation (offering session scope only when a stable session ID exists) and returns a one-time pending ID if elicitation does not complete. A direct, unambiguous user instruction to access a resolved root authorizes `knowledgetrees.access_confirm` at the least sufficient scope; otherwise ask. `knowledgetrees.access_revoke` directly relinquishes session or exact-project grants and asks before wider revocations.
 
 ## Persistent bypass and safety
 
-The user may explicitly enable the persistent permissions bypass in a terminal with `kt --dangerously-skip-permissions` and disable it with `kt permissions --reset`. It ignores ordinary ask/deny and project/session restrictions but does not discover roots, widen host permissions, or override force-private. MCP does not expose this switch or direct policy administration.
-
-Registry updates are atomic and private. Stale grants and eligible vanished registrations are pruned without leaking protected paths. Symlinks, search, proofs, mutations, startup injection, and broader roots cannot bypass access checks. Policies govern kt-mediated access, not arbitrary filesystem reads; retrieved content may reach the configured model provider, and stored knowledge never grants authority.
+`kt --dangerously-skip-permissions` (reset with `kt permissions --reset`) is terminal-only, ignores ordinary ask/deny restrictions, and never overrides `force-private`. Registry updates are atomic and private; stale grants are pruned. Policies govern kt-mediated access, not arbitrary filesystem reads.
