@@ -114,6 +114,15 @@ def main():
         assert "explicitly permits ignoring that specific status" in initialized["result"]["instructions"]
         assert "grant yourself access" in initialized["result"]["instructions"]
         assert "normally project" in initialized["result"]["instructions"]
+        instructions = initialized["result"]["instructions"]
+        assert "Tool signatures (" in instructions
+        for name, definition in listed.items():
+            line = next((entry for entry in instructions.splitlines() if entry.startswith(f"- {name}(")), None)
+            assert line is not None, f"missing signature for {name}"
+            for prop in definition["inputSchema"]["properties"]:
+                assert prop in line, f"missing property {prop} in signature for {name}: {line}"
+        assert "key is terms, not query" in instructions and "key is pattern, not query" in instructions
+        assert "question is natural language" in instructions
         assert "direct, unambiguous instruction" in listed["access_confirm"]["description"]
         assert not [n for n, t in listed.items() if len(json.dumps(t)) > 1800], "tool schemas must stay compact"
         assert rpc("nope")["error"]["code"] == -32601

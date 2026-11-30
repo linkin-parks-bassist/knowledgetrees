@@ -61,7 +61,22 @@ A leaf can state testable facts about repository code and attach `Proof:` comman
 
 ## Commands
 
-Tools, each with its shell fallback: `knowledgetrees.info`, `knowledgetrees.lookup`, `knowledgetrees.find`, `knowledgetrees.grep`, `knowledgetrees.read`, `knowledgetrees.dict`, `knowledgetrees.add`, `knowledgetrees.rewrite`, `knowledgetrees.undo`, `knowledgetrees.renew`, `knowledgetrees.rm`, `knowledgetrees.mv`, `knowledgetrees.combine`, `knowledgetrees.init`, `knowledgetrees.register`, `knowledgetrees.prove`, `knowledgetrees.status`, `knowledgetrees.audit`, `knowledgetrees.roots`, `knowledgetrees.access_status`, `knowledgetrees.access_request`, `knowledgetrees.access_confirm`, and `knowledgetrees.access_revoke`. `knowledgetrees.rewrite` can set or clear expiry and proof-coverage metadata. `knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` can target an approved root directly. Direct access-policy administration, `kt actor NAME allow|ask|deny|reset`, and the permissions bypass remain shell-only. User-authorized `KT_ACTOR` grants follow launchers across directories; deny/force-private still win. `how/to/use/kt.md` is the full shell reference.
+MCP tool signatures (exact object keys; `?` = optional; each has a shell fallback in `how/to/use/kt.md`):
+
+- `knowledgetrees.info()` | `knowledgetrees.roots()` | `knowledgetrees.dict({roots?})`
+- `knowledgetrees.lookup({question})` — natural question (`how to`/`where is`/`what is`/...)
+- `knowledgetrees.find({terms, limit?, min_coverage?})` — ranked keyword search (`terms`, not `query`)
+- `knowledgetrees.grep({pattern, regex?, ignore_case?, files_only?, context?, limit?})` — exact/regex search (`pattern`, not `query`)
+- `knowledgetrees.read({address, raw?, refs?, refs_budget?})` — root-qualified address, e.g. `local:what/is/the/plan.md`
+- `knowledgetrees.add({question, answer, scope?, root?, unresolved?, blocker?, next_check?, expires_at?, expires_every?, verifiable?, dry_run?})` — `question` is natural language (e.g. `"how to restart the build"`), not a path; `scope` is `"local"|"global"`
+- `knowledgetrees.rewrite({address, revision, answer, expires_at?, expires_every?, no_expiry?, verifiable?, dry_run?})` — `revision` is the 64-hex hash from read/rewrite
+- `knowledgetrees.renew({address})` | `knowledgetrees.undo({address, dry_run?})` | `knowledgetrees.rm({address, revision, dry_run?})`
+- `knowledgetrees.mv({source, destination, revision, dry_run?})` | `knowledgetrees.combine({sources, destination, destination_revision?, dry_run?})` (`sources`: `[{address, revision}]`)
+- `knowledgetrees.init({orientation?, project?})` | `knowledgetrees.register({name, path})`
+- `knowledgetrees.prove({scope?, root?, tokens?, timeout?, verbose?, stamp?})` | `knowledgetrees.status({scope?, root?})` | `knowledgetrees.audit({scope?, root?})`
+- `knowledgetrees.access_status({root?})` | `knowledgetrees.access_request({root, reason, preferred_scope?})` | `knowledgetrees.access_confirm({request_id, scope})` | `knowledgetrees.access_revoke({root, scope?, request_id?})`
+
+Direct access-policy administration, `kt actor NAME allow|ask|deny|reset`, and the permissions bypass remain shell-only. User-authorized `KT_ACTOR` grants follow launchers across directories; deny/force-private still win.
 
 Use root-qualified addresses returned by kt. Access-required output is not a lookup miss. Call `knowledgetrees.access_request` with the least sufficient preferred scope; when the harness supplies a stable session identity, temporary session access is available. If elicitation does not complete, the tool returns a one-time pending ID and changes nothing. A direct, unambiguous user instruction to see, read, or access the root, including “grant yourself access,” is explicit authorization once kt resolves that root. Unless the user requests broader access, use the least sufficient scope, normally project, and call `knowledgetrees.access_confirm`; ask only when the root or intended scope is genuinely ambiguous. `knowledgetrees.access_revoke` removes session access directly, narrows this project directly, and asks before wider changes. Never infer approval from the agent's own need, work around a refusal, or enable the permissions bypass. `force-private` always wins.
 

@@ -25,7 +25,7 @@ CLI = Path(os.environ.get("KT_MCP_CLI", str(Path(__file__).resolve().with_name("
 MAX_TEXT = 1048576
 UNDO_DEPTH = 20
 
-INSTRUCTIONS = (
+BASE_INSTRUCTIONS = (
     "Knowledge trees: these tools are the way in. Use them instead of the kt shell command or cat/grep/find on "
     ".knowledge files; the shell is only a fallback when these tools are unavailable. Look up before you search "
     "elsewhere (knowledgetrees.lookup with how to/where is/what is/..., knowledgetrees.find, knowledgetrees.grep for exact text). A leaf is read whole "
@@ -250,6 +250,36 @@ TOOLS = [
 ]
 
 SCHEMAS = {entry["name"]: entry["inputSchema"] for entry in TOOLS}
+
+SIGNATURE_HINTS = {
+    "lookup": "natural question (how to/where is/what is/...)",
+    "find": "ranked keyword search (key is terms, not query)",
+    "grep": "exact/regex text search (key is pattern, not query)",
+    "read": "root-qualified address, e.g. local:what/is/the/plan.md",
+    "add": "question is natural language (e.g. \"how to restart the build\"), not a path; scope is local|global",
+    "rewrite": "revision is 64-hex hash from read/rewrite; answer is complete Markdown body",
+    "combine": "sources is [{address, revision}, ...]",
+}
+
+
+def format_signature(entry):
+    schema = entry["inputSchema"]
+    required = list(schema.get("required", ()))
+    props = schema.get("properties", {})
+    optional = [name for name in props if name not in required]
+    params = [*required, *(f"{name}?" for name in optional)]
+    call = f"{entry['name']}({{{', '.join(params)}}})" if params else f"{entry['name']}()"
+    hint = SIGNATURE_HINTS.get(entry["name"])
+    return f"{call} — {hint}" if hint else call
+
+
+SIGNATURES = {entry["name"]: format_signature(entry) for entry in TOOLS}
+
+INSTRUCTIONS = (
+    BASE_INSTRUCTIONS
+    + "\n\nTool signatures (use these exact object keys even when a harness omits MCP schemas; ? = optional):\n"
+    + "\n".join(f"- {SIGNATURES[entry['name']]}" for entry in TOOLS)
+)
 
 ACCESS_CHOICES = {
     "session": ("Allow for this agent session", "session", False),
@@ -1144,11 +1174,13 @@ def result_for(name, arguments):
             close = difflib.get_close_matches(key, accepted, n=1)
             named.append(f"{key} (did you mean {close[0]}?)" if close else key)
         raise ToolError(f"unknown argument(s) for {name}: {', '.join(named)}. "
-                        f"Accepted: {', '.join(accepted) or 'none'}")
+                        f"Accepted: {', '.join(accepted) or 'none'}. "
+                        f"Signature: {SIGNATURES[name]}")
     missing = [key for key in schema.get("required", []) if key not in arguments]
     if missing:
         raise ToolError(f"missing required argument(s) for {name}: {', '.join(missing)}. "
-                        f"Accepted: {', '.join(accepted) or 'none'}")
+                        f"Accepted: {', '.join(accepted) or 'none'}. "
+                        f"Signature: {SIGNATURES[name]}")
     outcome = HANDLERS[name](arguments)
     return outcome if isinstance(outcome, tuple) else (outcome, None)
 
