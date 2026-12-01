@@ -3,15 +3,14 @@
 import json
 import os
 from pathlib import Path
-import runpy
+import pty
 import shutil
 import subprocess
-import sys
 import tempfile
-from unittest.mock import patch
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 KT = REPOSITORY / "tools/kt"
+SERVER = KT.with_name("kt-mcp")
 
 
 def main():
@@ -51,10 +50,47 @@ def main():
         env.pop("OPENCODE_SESSION_ID", None)
 
         def kt(*arguments, expected=0, cwd=project):
-            result = subprocess.run([sys.executable, str(KT), *arguments], cwd=cwd, env=env, text=True,
+            result = subprocess.run([str(KT), *arguments], cwd=cwd, env=env, text=True,
                                     capture_output=True)
             assert result.returncode == expected, (arguments, result.returncode, result.stdout, result.stderr)
             return result
+
+        def access_tty(*arguments, cwd=project, response="y", expected=0):
+            """Run an interactive access command through a pseudo-terminal."""
+            master, slave = pty.openpty()
+            try:
+                os.write(master, (response if response.endswith("\n") else response + "\n").encode())
+                result = subprocess.run([str(KT), *arguments], cwd=cwd, env=env, stdin=slave,
+                                        capture_output=True, text=True)
+            finally:
+                os.close(slave)
+                os.close(master)
+            assert result.returncode == expected, (arguments, result.returncode, result.stdout, result.stderr)
+            return result.stdout + result.stderr
+
+        def revoke(name, scope="project", cwd=project, expected=0):
+            return access_tty("access", str(trees[name]), "revoke", "--scope", scope,
+                              cwd=cwd, expected=expected)
+
+        def policy(name, cwd=project):
+            fields = kt("grants", str(trees[name]), cwd=cwd).stdout.strip().split("\t")
+            assert len(fields) >= 3, fields
+            return fields[1], fields[2]
+
+        def mcp_session():
+            process = subprocess.Popen([str(SERVER)], cwd=project, env=env, text=True,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE)
+            def send(message):
+                process.stdin.write(json.dumps(message) + "\n")
+                process.stdin.flush()
+            def receive():
+                return json.loads(process.stdout.readline())
+            send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                  "params": {"protocolVersion": "2025-06-18", "capabilities": {"elicitation": {}}}})
+            assert receive()["id"] == 1
+            send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            return process, send, receive
 
         # ---- kt grants explains why each root is (not) readable
         write_config({str(project): {str(trees["vault"]): "allow"}})
@@ -75,82 +111,73 @@ def main():
         assert "project grant including subdirectories" in inherited and f"granted for {project}" in inherited
         assert kt("grants", str(trees["vault"]), cwd=base).stdout.split("\t")[1] == "ask", "a grant does not leak outside the project"
 
-        # ---- revocation: CLI needs the user's terminal, the function does not prompt
+        # ---- revocation: the CLI needs a terminal for confirmation
         kt("access", str(trees["vault"]), "revoke", expected=3)
-        with patch.dict(os.environ, env):
-            ns = runpy.run_path(str(KT))
-            previous = Path.cwd()
-            os.chdir(project)
-            try:
-                def revoke(name, scope="project", cwd=project, save=True):
-                    cfg = ns["access_config"]()
-                    root, label, available = ns["resolve_access_root"](cfg, str(trees[name]))
-                    return ns["apply_revocation"](cfg, root, label, available, scope, str(cwd), save=save), cfg
-
-                def policy(name, cwd=project):
-                    cfg = ns["access_config"]()
-                    root, label, _ = ns["resolve_access_root"](cfg, str(trees[name]))
-                    return ns["resolve_root_access"](root, label, cwd, cfg)
-
-                # exact-directory grant is removed
-                write_config({str(project): {str(trees["vault"]): "allow"}})
-                assert policy("vault")[:2] == ("allow", "project grant")
-                message, _ = revoke("vault")
-                assert "requires approval again in this project" in message
-                assert policy("vault")[0] == "ask" and str(project) not in config()["projects"]
-                # a preview edits only the given copy
-                write_config({str(project): {str(trees["vault"]): "allow"}})
-                _, preview = revoke("vault", save=False)
-                assert str(project) not in preview["projects"] and str(trees["vault"]) in config()["projects"][str(project)]
-                # "allowed everywhere" is overridden for this project only
-                write_config()
-                assert policy("everywhere")[:2] == ("allow", "allowed everywhere")
-                revoke("everywhere")
-                assert config()["projects"][str(project)][str(trees["everywhere"])] == "ask"
-                assert policy("everywhere")[0] == "ask" and policy("everywhere", cwd=base)[0] == "allow"
-                assert ns["resolve_root_access"](trees["everywhere"], None, project, ns["access_config"]())[1] == "project grant"
-                # everywhere: policy back to ask, and every project grant for the root is dropped
-                write_config({str(project): {str(trees["vault"]): "allow"}, str(sub): {str(trees["vault"]): "allow"}})
-                message, _ = revoke("vault", scope="all")
-                assert "every project" in message and config()["projects"] == {}
-                assert config()["roots"]["vault"]["access"] == "ask"
-                write_config()
-                message, _ = revoke("everywhere", scope="all")
-                assert config()["roots"]["everywhere"]["access"] == "ask"
-                # inherited grants are revoked at the project that made them
-                write_config({str(project): {str(trees["vault"]): {"access": "allow", "subdirectories": True}}})
-                message, _ = revoke("vault", cwd=sub)
-                assert f"the grant was made for {project} and its subdirectories" in message and policy("vault", cwd=sub)[0] == "ask"
-                # not currently readable: nothing to do
-                write_config()
-                assert "nothing to revoke" in revoke("unmounted")[0]
-                # refusals
-                for name, expected in (("hidden", "unavailable"),):
-                    try:
-                        revoke(name)
-                    except ValueError as error:
-                        assert expected in str(error)
-                    else:
-                        raise AssertionError(name)
-                cfg = ns["access_config"]()
-                local, label, available = ns["resolve_access_root"](cfg, "local")
-                try:
-                    ns["apply_revocation"](cfg, local, label, available, "project", str(project))
-                except ValueError as error:
-                    assert "local tree" in str(error)
-                else:
-                    raise AssertionError("the local tree must not be revocable")
-                bypass = ns["access_config"]()
-                bypass["dangerously_skip_permissions"] = True
-                root, label, available = ns["resolve_access_root"](bypass, str(trees["vault"]))
-                try:
-                    ns["apply_revocation"](bypass, root, label, available, "project", str(project))
-                except ValueError as error:
-                    assert "permissions --reset" in str(error)
-                else:
-                    raise AssertionError("bypass must be turned off by the user, not revoked")
-            finally:
-                os.chdir(previous)
+        # exact-directory grant is removed
+        write_config({str(project): {str(trees["vault"]): "allow"}})
+        assert policy("vault")[:2] == ("allow", "project grant")
+        message = revoke("vault")
+        assert "requires approval again in this project" in message
+        assert policy("vault")[0] == "ask" and str(project) not in config()["projects"]
+        # a preview edits only the given copy: the user is shown the effect, the
+        # saved configuration is untouched until the same revocation is authorized.
+        write_config({str(project): {str(trees["vault"]): "allow"}})
+        before_preview = config_path.read_bytes()
+        process, send, receive = mcp_session()
+        send({"jsonrpc": "2.0", "id": 10, "method": "tools/call",
+              "params": {"name": "access_revoke",
+                         "arguments": {"root": str(trees["vault"]), "scope": "all"}}})
+        prompt = receive()
+        assert prompt["method"] == "elicitation/create"
+        assert "Effect: Access to that root now requires approval again, in every project." in prompt["params"]["message"]
+        assert config_path.read_bytes() == before_preview, "a preview must not edit the saved configuration"
+        assert str(trees["vault"]) in config()["projects"][str(project)]
+        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "decline"}})
+        outcome = receive()
+        assert "did not confirm" in outcome["result"]["content"][0]["text"]
+        assert config_path.read_bytes() == before_preview
+        pending = outcome["result"]["structuredContent"]["pending"]["request_id"]
+        send({"jsonrpc": "2.0", "id": 11, "method": "tools/call",
+              "params": {"name": "access_revoke",
+                         "arguments": {"root": str(trees["vault"]), "scope": "all",
+                                       "request_id": pending}}})
+        applied = receive()
+        assert "Completed the user's explicit authorization." in applied["result"]["content"][0]["text"]
+        assert config()["projects"] == {} and config()["roots"]["vault"]["access"] == "ask"
+        process.stdin.close()
+        assert process.wait(timeout=10) == 0
+        # "allowed everywhere" is overridden for this project only
+        write_config()
+        assert policy("everywhere")[:2] == ("allow", "allowed everywhere")
+        revoke("everywhere")
+        assert config()["projects"][str(project)][str(trees["everywhere"])] == "ask"
+        assert policy("everywhere")[0] == "ask" and policy("everywhere", cwd=base)[0] == "allow"
+        assert policy("everywhere")[1] == "project grant"
+        # everywhere: policy back to ask, and every project grant for the root is dropped
+        write_config({str(project): {str(trees["vault"]): "allow"}, str(sub): {str(trees["vault"]): "allow"}})
+        message = revoke("vault", scope="all")
+        assert "every project" in message and config()["projects"] == {}
+        assert config()["roots"]["vault"]["access"] == "ask"
+        write_config()
+        revoke("everywhere", scope="all")
+        assert config()["roots"]["everywhere"]["access"] == "ask"
+        # inherited grants are revoked at the project that made them
+        write_config({str(project): {str(trees["vault"]): {"access": "allow", "subdirectories": True}}})
+        message = revoke("vault", cwd=sub)
+        assert f"the grant was made for {project} and its subdirectories" in message and policy("vault", cwd=sub)[0] == "ask"
+        # not currently readable: nothing to do
+        write_config()
+        assert "nothing to revoke" in revoke("unmounted")
+        # refusals
+        refusal = revoke("hidden", expected=2)
+        assert "unavailable" in refusal and config()["roots"]["hidden"]["access"] == "force-private"
+        refusal = access_tty("access", str(project / ".knowledge"), "revoke", expected=2)
+        assert "local tree" in refusal
+        bypass = config()
+        bypass["dangerously_skip_permissions"] = True
+        config_path.write_text(json.dumps(bypass))
+        refusal = revoke("vault", expected=2)
+        assert "permissions --reset" in refusal
 
         # ---- stale approvals never follow a recreated tree
         write_config({str(project): {str(trees["vault"]): "allow"},
@@ -202,12 +229,8 @@ def main():
         assert str(trees["hidden"]) not in kt("grants").stdout, "a recreated force-private tree stays private"
 
         # a missing registered root can be removed by naming its label or its old path
-        with patch.dict(os.environ, env):
-            ns = runpy.run_path(str(KT))
-            cfg = ns["access_config"]()
-            root, label, available = ns["resolve_access_root"](cfg, str(trees["locked"]))
-            assert not root.is_dir()
-            assert "Removed the registration" in ns["apply_revocation"](cfg, root, label, available, "all", str(project))
+        assert not trees["locked"].is_dir()
+        assert "Removed the registration" in revoke("locked", scope="all")
         assert "locked" not in config()["roots"]
         # an unrelated missing path is still an error
         kt("grants", str(base / "never-existed"), expected=2)

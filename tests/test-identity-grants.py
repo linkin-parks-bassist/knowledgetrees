@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 KT = Path(__file__).resolve().parents[1] / "tools/kt"
@@ -56,7 +55,7 @@ def main():
 
         def run(*args, actor):
             env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(config_path), "KT_ACTOR": actor}
-            return subprocess.run([sys.executable, str(KT), *args], cwd=local_dir, env=env, capture_output=True, text=True)
+            return subprocess.run([str(KT), *args], cwd=local_dir, env=env, capture_output=True, text=True)
 
         # 1. cointel_pro sees work in default find, does NOT get noise from on-demand ref in default find!
         r_work = run("find", "UNIQUEWORKALPHA", actor="cointel_pro")

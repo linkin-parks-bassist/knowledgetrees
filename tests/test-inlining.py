@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
 """Inlining renders at read boundaries; storage, inspections and moves stay safe."""
-import argparse
-import errno
+import atexit
 import hashlib
 import json
 import os
 from pathlib import Path
-import runpy
+import shutil
 import subprocess
-import sys
 import tempfile
-from unittest.mock import patch
+import threading
+import time
 
 CLI = Path(__file__).resolve().parents[1] / 'tools/kt'
+
+
+def cross_device_directory(base):
+    """Pick a temporary directory on a different filesystem for EXDEV moves."""
+    for candidate in ('/dev/shm', '/run/shm', '/tmp'):
+        try:
+            probe = tempfile.mkdtemp(dir=candidate)
+        except OSError:
+            continue
+        if os.stat(probe).st_dev != os.stat(base).st_dev:
+            os.rmdir(probe)
+            return candidate
+        os.rmdir(probe)
+    raise RuntimeError('no second filesystem is available to exercise a cross-device move')
+
 
 with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
     base = Path(temporary)
@@ -20,12 +34,16 @@ with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
     other = base / 'other/.knowledge'
     private = base / 'private/.knowledge'
     global_root = base / 'global'
-    for directory in (root, other, private, global_root):
+    cross_parent = Path(tempfile.mkdtemp(prefix='kt-inline-cross-', dir=cross_device_directory(base)))
+    atexit.register(shutil.rmtree, cross_parent, True)
+    crossfs = cross_parent / '.knowledge'
+    for directory in (root, other, private, global_root, crossfs):
         directory.mkdir(parents=True)
     config = base / 'config.json'
     config.write_text(json.dumps({'roots': {
         'home-tree': {'path': str(root), 'access': 'allow'},
         'other': {'path': str(other), 'access': 'allow'},
+        'crossfs': {'path': str(crossfs), 'access': 'allow'},
         'private': {'path': str(private), 'access': 'force-private'}}, 'projects': {}}))
     env = {**os.environ, 'KT_CONFIG': str(config), 'KT_GLOBAL_ROOT': str(global_root),
            'KT_ACCESS_STATE_DIR': str(base / 'access'), 'KT_REWRITE_STATE_DIR': str(base / 'rewrites')}
@@ -40,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
     def run(*arguments, expected=0, cwd=None):
-        result = subprocess.run([sys.executable, str(CLI), *arguments], cwd=cwd or root.parent,
+        result = subprocess.run([str(CLI), *arguments], cwd=cwd or root.parent,
                                 env=env, text=True, capture_output=True)
         assert result.returncode == expected, (arguments, result.stdout, result.stderr)
         return result
@@ -176,46 +194,54 @@ with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
     assert 'register' in result.stderr and unregistered_leaf.exists()
     assert not (other / 'what/is/unsafe.md').exists()
 
-    # Failures detected during preflight and after writes preserve original files.
-    with patch.dict(os.environ, env):
-        previous = Path.cwd()
-        os.chdir(root.parent)
-        try:
-            namespace = runpy.run_path(str(CLI))
-            move = namespace['move_with_inlines']
-            source = write('what/is/fault.md', 'KEEP SOURCE.\n')
-            referrer = write('what/is/fault-referrer.md', '![[what/is/fault.md]]\n')
-            target = root / 'what/is/fault-destination.md'
-            args = argparse.Namespace(expect=digest(source), dry_run=False)
-            inventory = namespace['inline_inventory']()
-            referrer.write_text(referrer.read_text() + 'Concurrent edit.\n')
-            try:
-                move(args, source, target, inventory)
-                raise AssertionError('stale inventory accepted')
-            except namespace['RevisionConflict']:
-                pass
-            assert not target.exists() and 'Concurrent edit.' in referrer.read_text()
-            inventory = namespace['inline_inventory']()
-            before = referrer.read_bytes()
-            unlink = Path.unlink
-            def fail_source_unlink(path, *a, **kw):
-                if path == source:
-                    raise OSError('injected failure')
-                return unlink(path, *a, **kw)
-            with patch.object(Path, 'unlink', fail_source_unlink):
-                try:
-                    move(args, source, target, inventory)
-                    raise AssertionError('fault not raised')
-                except OSError:
-                    pass
-            assert source.exists() and not target.exists() and referrer.read_bytes() == before
-            # Same recovery contract when an EXDEV forces exclusive-copy movement.
-            with patch.object(namespace['os'], 'link', side_effect=OSError(errno.EXDEV, 'cross device')):
-                move(args, source, target, namespace['inline_inventory']())
-            assert not source.exists() and target.exists()
-            assert 'fault-destination.md' in referrer.read_text()
-        finally:
-            os.chdir(previous)
+    # Failures detected after writes preserve original files. A cross-device
+    # destination (different filesystem) makes the tool copy, so a concurrent
+    # edit is observable between the destination save and the final checks.
+    source = write('what/is/fault.md', 'word ' * 2_500_000)
+    referrer = write('what/is/fault-referrer.md', '![[what/is/fault.md]]\n')
+    referrer_before = referrer.read_bytes()
+    target = crossfs / 'what/is/fault-destination.md'
+
+    def move_while(action):
+        process = subprocess.Popen(
+            [str(CLI), 'mv', 'local:what/is/fault.md', 'crossfs:what/is/fault-destination.md',
+             '--expect', digest(source)], cwd=root.parent, env=env, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        deadline = time.monotonic() + 30
+        while process.poll() is None and not target.exists() and time.monotonic() < deadline:
+            time.sleep(0.0002)
+        if target.exists():
+            action()
+        stdout, stderr = process.communicate()
+        return process.returncode, stdout + stderr
+
+    code, output = move_while(lambda: source.write_text('concurrent update'))
+    assert code != 0 and 'changed' in output, output
+    assert not target.exists() and source.read_text() == 'concurrent update'
+    assert referrer.read_bytes() == referrer_before
+
+    source.write_text('word ' * 2_500_000)
+    expected_source = source.read_bytes()
+    referrer.write_text('![[what/is/fault.md]]\n')
+    referrer_before = referrer.read_bytes()
+
+    def block_unlink():
+        os.chmod(source.parent, 0o500)
+    try:
+        code, output = move_while(block_unlink)
+    finally:
+        os.chmod(source.parent, 0o700)
+    assert code != 0 and 'cannot remove source leaf' in output, output
+    assert source.read_bytes() == expected_source and not target.exists()
+    assert referrer.read_bytes() == referrer_before
+
+    # Same recovery contract when an EXDEV forces exclusive-copy movement.
+    ok_source = write('what/is/fault-ok.md', 'KEEP SOURCE.\n')
+    ok_referrer = write('what/is/fault-ok-referrer.md', '![[what/is/fault-ok.md]]\n')
+    run('mv', 'local:what/is/fault-ok.md', 'crossfs:what/is/ok-destination.md',
+        '--expect', digest(ok_source))
+    assert not ok_source.exists() and (crossfs / 'what/is/ok-destination.md').exists()
+    assert 'ok-destination.md' in ok_referrer.read_text()
 
     # --refs appends whole referenced leaves after the answer: nearest first, each once, budgeted.
     write('how/to/near.md', 'NEAR. Then `how/to/far.md` and [[how/to/hub.md]].\n')

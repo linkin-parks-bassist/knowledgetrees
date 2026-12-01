@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
 """Actor authority follows a trusted launcher, never the containing project."""
-import argparse
-import io
 import json
 import os
 from pathlib import Path
-import runpy
+import pty
 import subprocess
-import sys
 import tempfile
 from unittest.mock import patch
 
 CLI = Path(__file__).resolve().parents[1] / 'tools/kt'
 SERVER = CLI.with_name('kt-mcp')
+
+
+def run_tty(arguments, cwd, response='y', expected=0):
+    """Run an interactive command with a pseudo-terminal on stdin."""
+    master, slave = pty.openpty()
+    try:
+        os.write(master, (response if response.endswith('\n') else response + '\n').encode())
+        result = subprocess.run([str(CLI), *arguments], cwd=cwd, stdin=slave,
+                                capture_output=True, text=True)
+    finally:
+        os.close(slave)
+        os.close(master)
+    assert result.returncode == expected, (arguments, result.stdout, result.stderr)
+    return result
 
 
 def main():
@@ -33,7 +44,7 @@ def main():
 
         def command(*args, actor=None, cwd=projects[0], expected=0):
             selected = {**env, **({'KT_ACTOR': actor} if actor is not None else {})}
-            result = subprocess.run([sys.executable, str(CLI), *args], cwd=cwd, env=selected,
+            result = subprocess.run([str(CLI), *args], cwd=cwd, env=selected,
                                     text=True, capture_output=True, timeout=10)
             assert result.returncode == expected, (args, result.stdout, result.stderr)
             return result.stdout + result.stderr
@@ -41,10 +52,9 @@ def main():
         command('open', 'vault:answer.md', expected=3)
         command('actor', 'coin', 'allow', expected=3)
         assert json.loads(config.read_text()) == original
-        api = runpy.run_path(str(CLI))
-        with patch.dict(os.environ, env, clear=True), patch('sys.stdin.isatty', return_value=True), \
-                patch('builtins.input', return_value='y'), patch('sys.stdout', new=io.StringIO()):
-            assert api['actor_command'](argparse.Namespace(name='coin', decision='allow')) == 0
+        with patch.dict(os.environ, env, clear=True):
+            result = run_tty(('actor', 'coin', 'allow'), cwd=projects[0])
+        assert "Save 'allow' actor decision? [y/N] " in result.stdout
         granted = json.loads(config.read_text())
         assert granted['projects'] == original['projects'] and granted['roots'] == original['roots']
         for project in projects:
@@ -67,7 +77,7 @@ def main():
         # The actual MCP subprocess inherits identity; its claimed client name grants nothing.
         def mcp(actor):
             selected = {**env, **({'KT_ACTOR': actor} if actor else {})}
-            with subprocess.Popen([sys.executable, str(SERVER)], cwd=projects[0], env=selected,
+            with subprocess.Popen([str(SERVER)], cwd=projects[0], env=selected,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
                 def rpc(ident, method, params):
                     server.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': ident, 'method': method, 'params': params})+'\n'); server.stdin.flush()

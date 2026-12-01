@@ -1,27 +1,43 @@
 #!/usr/bin/env python3
 """Leaf maintenance behavior without Git or an interactive editor."""
-import argparse
-import errno
+import atexit
 import hashlib
 import json
 import os
 from pathlib import Path
-import runpy
+import shutil
 import subprocess
-import sys
 import tempfile
-from unittest.mock import patch
+import threading
+import time
 
 REPO = Path(__file__).resolve().parents[1]
 CLI = REPO / "tools/kt"
-api = runpy.run_path(str(CLI))
+
+
+def cross_device_directory(base):
+    """Pick a temporary directory on a different filesystem for EXDEV moves."""
+    for candidate in ("/dev/shm", "/run/shm", "/tmp"):
+        try:
+            probe = tempfile.mkdtemp(dir=candidate)
+        except OSError:
+            continue
+        if os.stat(probe).st_dev != os.stat(base).st_dev:
+            os.rmdir(probe)
+            return candidate
+        os.rmdir(probe)
+    raise RuntimeError("no second filesystem is available to exercise a cross-device move")
+
 
 with tempfile.TemporaryDirectory(prefix="kt-maintenance-") as temporary:
     base = Path(temporary)
     root = base / ".knowledge"
     root.mkdir()
-    outside = base / "elsewhere/.knowledge"
+    cross_parent = Path(tempfile.mkdtemp(prefix="kt-crossfs-", dir=cross_device_directory(base)))
+    atexit.register(shutil.rmtree, cross_parent, True)
+    outside = cross_parent / "elsewhere/.knowledge"
     outside.mkdir(parents=True)
+    assert outside.stat().st_dev != root.stat().st_dev
     private = base / "hidden/.knowledge"
     private.mkdir(parents=True)
     secret = private / "fact.md"
@@ -32,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="kt-maintenance-") as temporary:
         "hidden": {"path": str(private), "access": "force-private"}}}))
     env = {**os.environ, "KT_CONFIG": str(config), "KT_GLOBAL_ROOT": str(base / "global")}
     def run(*args, expected=0):
-        result = subprocess.run([sys.executable, str(CLI), *args], cwd=base, env=env,
+        result = subprocess.run([str(CLI), *args], cwd=base, env=env,
                                 capture_output=True, text=True)
         assert result.returncode == expected, (args, result.stdout, result.stderr)
         if expected == 0 and "--dry-run" not in args:
@@ -61,17 +77,10 @@ with tempfile.TemporaryDirectory(prefix="kt-maintenance-") as temporary:
     assert not source.exists() and destination.read_text() == first
     assert destination.samefile(alias) and destination.stat().st_ino == original_inode
     # Across-filesystem fallback preserves bytes and only removes source after copy.
-    previous = Path.cwd()
-    try:
-        os.chdir(base)
-        with patch.dict(os.environ, env), patch("os.link", side_effect=OSError(errno.EXDEV, "cross device")):
-            target = outside / "what/is/moved.md"
-            api["relocate_leaf"](argparse.Namespace(command="mv", path="local:what/is/moved.md",
-                destination=str(target), expect=digest(destination), dry_run=False))
-        assert target.read_text() == first and not destination.exists()
-        assert alias.read_text() == first
-    finally:
-        os.chdir(previous)
+    target = outside / "what/is/moved.md"
+    run("mv", "local:what/is/moved.md", str(target), "--expect", digest(destination))
+    assert target.read_text() == first and not destination.exists()
+    assert alias.read_text() == first
     run("rm", str(target), "--expect", "0" * 64, expected=4)
     run("rm", str(target), "--expect", digest(target), "--dry-run")
     assert target.exists()
@@ -124,32 +133,35 @@ with tempfile.TemporaryDirectory(prefix="kt-maintenance-") as temporary:
     assert source.read_text().index("First answer") < source.read_text().index("Second answer")
     # A failed output write never removes inputs.
     saved_source = source.read_bytes()
-    original_open = Path.open
-    failed_output = root / "what/is/failed.md"
-    def fail_output(path, *arguments, **kwargs):
-        if path == failed_output:
-            raise OSError("simulated write failure")
-        return original_open(path, *arguments, **kwargs)
+    blocked = root / "what/is/blocked"
+    blocked.mkdir()
+    blocked.chmod(0o500)
     try:
-        os.chdir(base)
-        with patch.dict(os.environ, env), patch.object(Path, "open", fail_output):
-            try:
-                api["combine_leaves"](argparse.Namespace(paths=[str(source)], output=str(failed_output), expect=None, dry_run=False))
-                raise AssertionError("write failure should propagate")
-            except OSError:
-                pass
-        assert source.read_bytes() == saved_source and not failed_output.exists()
-        # Concurrent source changes after destination save are retained.
-        changed_output = root / "what/is/changed.md"
-        with patch.dict(os.environ, env), patch("os.fsync", side_effect=lambda fd: source.write_text("concurrent update")):
-            try:
-                api["combine_leaves"](argparse.Namespace(paths=[str(source)], output=str(changed_output), expect=None, dry_run=False))
-                raise AssertionError("changed input must be retained")
-            except api["RevisionConflict"]:
-                pass
-        assert source.read_text() == "concurrent update" and changed_output.exists()
+        failure = run("combine", str(source), "-o", str(blocked / "failed.md"), expected=2)
+        assert "cannot create destination leaf" in failure
     finally:
-        os.chdir(previous)
+        blocked.chmod(0o700)
+    assert source.read_bytes() == saved_source and not (blocked / "failed.md").exists()
+    blocked.rmdir()
+    # Concurrent source changes after destination save are retained.
+    race_source = root / "what/is/racing.md"
+    race_source.write_text("---\nstatus: green\n---\n\n" + "word " * 6_000_000)
+    changed_output = root / "what/is/changed.md"
+    def mutate_source():
+        deadline = time.monotonic() + 30
+        while not changed_output.exists() and time.monotonic() < deadline:
+            time.sleep(0.0002)
+        race_source.write_text("concurrent update")
+    mutator = threading.Thread(target=mutate_source)
+    mutator.start()
+    try:
+        outcome = run("combine", str(race_source), "-o", str(changed_output), expected=4)
+    finally:
+        mutator.join()
+    assert "input changed" in outcome and "destination saved" in outcome
+    assert race_source.read_text() == "concurrent update" and changed_output.exists()
+    race_source.unlink()
+    changed_output.unlink()
     for command in (("rm", str(secret), "--expect", digest(secret)),
                     ("mv", str(secret), str(root / "fact.md"), "--expect", digest(secret)),
                     ("mv", str(source), str(private / "new.md"), "--expect", digest(source)),

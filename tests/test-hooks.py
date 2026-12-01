@@ -5,26 +5,16 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import os
 from pathlib import Path
-import runpy
 import sqlite3
 import subprocess
-import sys
 import tempfile
-from unittest.mock import patch
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 HANDLER = REPOSITORY / "tools/kt-hooks"
+KT = REPOSITORY / "tools/kt"
 
 
 def main():
-    handler_api = runpy.run_path(str(HANDLER))
-    assert "knowledgetrees-maintenance skill" in handler_api["MAINTAIN"]
-    assert "frontier of relevant knowledge" in handler_api["MAINTAIN"]
-    assert "old body is material to reconsider" in handler_api["MAINTAIN"]
-    assert "knowledgetrees.audit" in handler_api["MAINTAIN"]
-    assert "schedules" in handler_api["MAINTAIN"]
-    assert "what/is/the/plan.md" in handler_api["MAINTAIN"]
-    handle = handler_api["handle"]
     with tempfile.TemporaryDirectory(prefix="kt info hook test ") as temporary:
         root = Path(temporary)
         global_root = root / "global"
@@ -41,73 +31,107 @@ def main():
             '---\nstatus: green\nrevised_at: "2026-09-30T00:00:00+00:00"\n---\n\n'
             f'Proof:\n\n```sh\ntouch "{proof_marker}"\n```\n'
         )
-        with patch.dict(os.environ, {"KT_INFO_CLI": str(REPOSITORY / "tools/kt"),
-                                  "KT_GLOBAL_ROOT": str(global_root),
-                                  "KT_CONFIG": str(root / "config.json")}):
-            for harness in ("codex", "opencode", "copilot", "claude"):
-                sources = ("startup", "resume", "new") if harness == "copilot" else ("startup", "resume", "clear", "compact")
-                for source in sources:
-                    result, code = handle(harness, "start", {"source": source, "cwd": str(project)})
-                    assert code == 0
-                    context = (result["hookSpecificOutput"]["additionalContext"]
-                               if harness in ("codex", "claude") else result["additionalContext"])
-                    assert "Canonical procedure fixture." in context
-                    assert "Project orientation fixture." in context
-                    assert "proof check required" not in context
-                    assert "knowledgetrees.prove" not in context
-                    assert "Proofs: " not in context
-                    assert not proof_marker.exists(), "startup hooks must never execute project proofs"
-            # Claude Code drops hook context past ~10,000 characters, so oversized `kt info` output is
-            # replaced by an instruction to run it directly; other harnesses keep the full text.
-            with patch.dict(os.environ, {"KT_HOOK_CONTEXT_LIMIT": "200"}):
-                big, _ = handle("claude", "start", {"source": "startup", "cwd": str(project)})
-                text = big["hookSpecificOutput"]["additionalContext"]
-                assert "Call the knowledgetrees.info tool" in text and "Canonical procedure fixture." not in text
-                assert len(text) < 700
-                whole, _ = handle("codex", "start", {"source": "startup", "cwd": str(project)})
-                assert "Canonical procedure fixture." in whole["hookSpecificOutput"]["additionalContext"]
-            small, _ = handle("claude", "start", {"source": "startup", "cwd": str(project)})
-            assert "Canonical procedure fixture." in small["hookSpecificOutput"]["additionalContext"]
-            # Without an accessible ancestor orientation, `kt info` falls back to the global root.
-            fallback, _ = handle("claude", "start", {"source": "startup", "cwd": str(root)})
-            context = fallback["hookSpecificOutput"]["additionalContext"]
-            assert "kt info failed" not in context and "Canonical procedure fixture." in context
-            assert "no accessible ancestor .knowledge orientation" in context
-            assert "proof check required" not in context
-            assert "knowledgetrees.prove" not in context
-            assert "Proofs: " not in context
-            # A genuinely unusable `kt info` run (no global procedure) is still reported, not hidden.
-            (global_root / "how/to/use/knowledgetrees.md").unlink()
-            failed_info, _ = handle("codex", "start", {"source": "startup", "cwd": str(project)})
-            assert "kt info failed" in failed_info["hookSpecificOutput"]["additionalContext"]
-    assert handle("codex", "start", {"source": "unexpected"}) == ({}, 0)
-    assert handle("copilot", "start", {"source": "unexpected"}) == ({}, 0)
-    assert handle("claude", "start", {"source": "unexpected"}) == ({}, 0)
-    failure = runpy.run_path(str(HANDLER))["failed"]
+        base_env = {**os.environ, "KT_INFO_CLI": str(KT),
+                    "KT_GLOBAL_ROOT": str(global_root),
+                    "KT_CONFIG": str(root / "config.json")}
+
+        def handle(harness, event, payload, overrides=None):
+            environment = {**base_env, **(overrides or {})}
+            result = subprocess.run([str(HANDLER), harness, event],
+                                    input=json.dumps(payload), text=True,
+                                    capture_output=True, env=environment)
+            return json.loads(result.stdout), result.returncode
+
+        # The maintenance reminder carries the current skill guidance.
+        with tempfile.TemporaryDirectory(prefix="kt maintain text ") as state:
+            maintain, code = handle("codex", "stop",
+                                    {"session_id": "maintain-text", "stop_hook_active": False},
+                                    {"KT_HOOK_STATE_DIR": state})
+            assert code == 0
+            text = maintain["reason"]
+            for needle in ("knowledgetrees-maintenance skill", "frontier of relevant knowledge",
+                           "old body is material to reconsider", "knowledgetrees.audit",
+                           "schedules", "what/is/the/plan.md"):
+                assert needle in text, needle
+
+        for harness in ("codex", "opencode", "copilot", "claude"):
+            sources = ("startup", "resume", "new") if harness == "copilot" else ("startup", "resume", "clear", "compact")
+            for source in sources:
+                result, code = handle(harness, "start", {"source": source, "cwd": str(project)})
+                assert code == 0
+                context = (result["hookSpecificOutput"]["additionalContext"]
+                           if harness in ("codex", "claude") else result["additionalContext"])
+                assert "Canonical procedure fixture." in context
+                assert "Project orientation fixture." in context
+                assert "proof check required" not in context
+                assert "knowledgetrees.prove" not in context
+                assert "Proofs: " not in context
+                assert not proof_marker.exists(), "startup hooks must never execute project proofs"
+        # Claude Code drops hook context past ~10,000 characters, so oversized `kt info` output is
+        # replaced by an instruction to run it directly; other harnesses keep the full text.
+        big, _ = handle("claude", "start", {"source": "startup", "cwd": str(project)},
+                        {"KT_HOOK_CONTEXT_LIMIT": "200"})
+        text = big["hookSpecificOutput"]["additionalContext"]
+        assert "Call the knowledgetrees.info tool" in text and "Canonical procedure fixture." not in text
+        assert len(text) < 700
+        whole, _ = handle("codex", "start", {"source": "startup", "cwd": str(project)},
+                          {"KT_HOOK_CONTEXT_LIMIT": "200"})
+        assert "Canonical procedure fixture." in whole["hookSpecificOutput"]["additionalContext"]
+        small, _ = handle("claude", "start", {"source": "startup", "cwd": str(project)})
+        assert "Canonical procedure fixture." in small["hookSpecificOutput"]["additionalContext"]
+        # Without an accessible ancestor orientation, `kt info` falls back to the global root.
+        fallback, _ = handle("claude", "start", {"source": "startup", "cwd": str(root)})
+        context = fallback["hookSpecificOutput"]["additionalContext"]
+        assert "kt info failed" not in context and "Canonical procedure fixture." in context
+        assert "no accessible ancestor .knowledge orientation" in context
+        assert "proof check required" not in context
+        assert "knowledgetrees.prove" not in context
+        assert "Proofs: " not in context
+        # A genuinely unusable `kt info` run (no global procedure) is still reported, not hidden.
+        (global_root / "how/to/use/knowledgetrees.md").unlink()
+        failed_info, _ = handle("codex", "start", {"source": "startup", "cwd": str(project)})
+        assert "kt info failed" in failed_info["hookSpecificOutput"]["additionalContext"]
+    for harness in ("codex", "copilot", "claude"):
+        assert handle(harness, "start", {"source": "unexpected"}) == ({}, 0)
     for mode in ("default", "bypassPermissions", "plan", None):
         assert handle("codex", "before", {"permission_mode": mode}) == ({}, 0)
-    assert failure({"exit_code": 1}) and not failure({"exit_code": 0, "output": "Exit code: 1"})
-    assert failure({"isError": True}) and failure({"resultType": "denied"})
-    assert failure({"content": [{"type": "text", "text": "Process exited with code 7\n"}]})
-    assert failure({"metadata": {"exit": 2}})
-    assert failure({"timed_out": True}) and failure("Command exited with code 3.")
-    assert not failure({"metadata": {"exit": 0}, "output": "Exit code: 2"})
-    for text in ("error: failed operation", "fatal: not a git repository", "x.c:12:3: error: bad type",
-                 "Traceback (most recent call last):", "ValueError: bad input", "bash: xyz: command not found",
-                 "npm ERR! failed", "make: *** [all] Error 2", "SYNTH_BUILD_FAIL: CDC gate",
-                 "\x1b[31mERROR: [Vivado] failed\x1b[0m"):
-        assert failure(text), text
-    for text in ("", "0 errors, 0 warnings", "All tests passed", "This document discusses error messages.",
-                 "warning: unused variable", "ERROR_RATE=0", "The command failed yesterday."):
-        assert not failure(text), text
-    assert not failure({"exit_code": 0, "output": "ERROR: expected negative-test output"})
-    assert not failure("ERROR: expected output\nExit code: 0")
+    # Failure detection is exercised through the public `after` hook: a reminder means the
+    # tool response was classified as a failure.
+    with tempfile.TemporaryDirectory(prefix="kt failure detect ") as state:
+        counter = iter(range(10000))
+
+        def failure(value, expected):
+            payload = {"session_id": "failure-detect", "tool_use_id": f"call-{next(counter)}",
+                       "tool_response": value}
+            detected, code = handle("codex", "after", payload, {"KT_HOOK_STATE_DIR": state})
+            assert code == 0
+            assert bool(detected) == expected, value
+
+        failure({"exit_code": 1}, True)
+        failure({"exit_code": 0, "output": "Exit code: 1"}, False)
+        failure({"isError": True}, True)
+        failure({"resultType": "denied"}, True)
+        failure({"content": [{"type": "text", "text": "Process exited with code 7\n"}]}, True)
+        failure({"metadata": {"exit": 2}}, True)
+        failure({"timed_out": True}, True)
+        failure("Command exited with code 3.", True)
+        failure({"metadata": {"exit": 0}, "output": "Exit code: 2"}, False)
+        for text in ("error: failed operation", "fatal: not a git repository", "x.c:12:3: error: bad type",
+                     "Traceback (most recent call last):", "ValueError: bad input", "bash: xyz: command not found",
+                     "npm ERR! failed", "make: *** [all] Error 2", "SYNTH_BUILD_FAIL: CDC gate",
+                     "\x1b[31mERROR: [Vivado] failed\x1b[0m"):
+            failure(text, True)
+        for text in ("", "0 errors, 0 warnings", "All tests passed", "This document discusses error messages.",
+                     "warning: unused variable", "ERROR_RATE=0", "The command failed yesterday."):
+            failure(text, False)
+        failure({"exit_code": 0, "output": "ERROR: expected negative-test output"}, False)
+        failure("ERROR: expected output\nExit code: 0", False)
     with tempfile.TemporaryDirectory(prefix="kt hooks test ") as temporary:
         state = Path(temporary) / "state"
         env = {**os.environ, "KT_HOOK_STATE_DIR": str(state)}
 
         def run(harness, event, payload, expected=0):
-            result = subprocess.run([sys.executable, str(HANDLER), harness, event],
+            result = subprocess.run([str(HANDLER), harness, event],
                                     input=json.dumps(payload), text=True, capture_output=True, env=env)
             assert result.returncode == expected, (result.stdout, result.stderr)
             return json.loads(result.stdout)

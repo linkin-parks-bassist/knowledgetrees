@@ -5,9 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
-import runpy
 import subprocess
-import sys
 import tempfile
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -36,12 +34,12 @@ def main():
         (project / ".knowledge").mkdir(parents=True)
         env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(root / "config.json"),
                "KT_MCP_CLI": str(KT), "KT_REWRITE_STATE_DIR": str(root / "rewrite-state")}
-        subprocess.run([sys.executable, str(KT), "add", "what is the fixture", "Alpha line.\nBeta line.\nBeta line.\n"],
+        subprocess.run([str(KT), "add", "what is the fixture", "Alpha line.\nBeta line.\nBeta line.\n"],
                        cwd=project, env=env, check=True, capture_output=True)
         address = "local:what/is/the/fixture.md"
         base_extra = vaults["extra"]
 
-        server = subprocess.Popen([sys.executable, str(SERVER)], cwd=project, env=env, text=True,
+        server = subprocess.Popen([str(SERVER)], cwd=project, env=env, text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         counter = iter(range(1, 1000))
 
@@ -179,9 +177,9 @@ def main():
 
         def external_edit(new_body):
             """A change made outside this server (another agent, the shell)."""
-            digest = subprocess.run([sys.executable, str(KT), "open", address], cwd=project, env=env, capture_output=True,
+            digest = subprocess.run([str(KT), "open", address], cwd=project, env=env, capture_output=True,
                                     text=True).stderr.split()[-1]
-            subprocess.run([sys.executable, str(KT), "rewrite", address, digest, new_body], cwd=project, env=env, check=True)
+            subprocess.run([str(KT), "rewrite", address, digest, new_body], cwd=project, env=env, check=True)
         seen = latest()
         external_edit("External body.\nBeta line.\nBeta line.\n")
         error, text = tool("rewrite", address=address, revision=seen, answer="Clobber.")
@@ -528,7 +526,7 @@ def main():
 
         # A user-scoped Claude server may start outside the project. Its
         # project environment must select the local tree before any tool call.
-        remote = subprocess.Popen([sys.executable, str(SERVER)], cwd=root,
+        remote = subprocess.Popen([str(SERVER)], cwd=root,
                                   env={**env, "CLAUDE_PROJECT_DIR": str(project)}, text=True,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
@@ -546,7 +544,7 @@ def main():
             if extra_env is None:
                 for key in ("KT_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"):
                     client_env.pop(key, None)
-            process = subprocess.Popen([sys.executable, str(SERVER)], cwd=project, env=client_env, text=True,
+            process = subprocess.Popen([str(SERVER)], cwd=project, env=client_env, text=True,
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
             def send(message):
@@ -763,32 +761,68 @@ def main():
 
 
 def test_rewrite_receipt_race():
-    ns = runpy.run_path(str(SERVER))
-    state = ns["tool_rewrite"].__globals__
-    before_hash, committed_hash, external_hash = "a" * 64, "b" * 64, "c" * 64
-    current = ["Before.\n", before_hash]
-    state["read_leaf"] = lambda address: tuple(current)
+    """A concurrent write between read and rewrite must force a reread, and a
+    rejected rewrite must not become the session's receipt or undo baseline."""
+    with tempfile.TemporaryDirectory(prefix="kt mcp receipt ") as temporary:
+        root = Path(temporary)
+        global_root = root / "global"
+        global_root.mkdir()
+        project = root / "project"
+        (project / ".knowledge").mkdir(parents=True)
+        (root / "config.json").write_text(json.dumps({"roots": {
+            "global": {"path": str(global_root), "access": "allow"}}}))
+        env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(root / "config.json"),
+               "KT_MCP_CLI": str(KT), "KT_REWRITE_STATE_DIR": str(root / "rewrite-state")}
+        leaf = project / ".knowledge/test.md"
+        leaf.write_text("---\nstatus: green\n---\n\nBefore.\n")
+        server = subprocess.Popen([str(SERVER)], cwd=project, env=env, text=True,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE)
+        counter = iter(range(1, 100))
 
-    def commit_then_external(address, revision, answer, dry_run=False):
-        current[:] = ["Concurrent writer.\n", external_hash]
-        return subprocess.CompletedProcess([], 0, f"Revision: {committed_hash}\n", "")
+        def rpc(method, params=None, notify=False):
+            message = {"jsonrpc": "2.0", "method": method,
+                       **({"params": params} if params is not None else {})}
+            if not notify:
+                message["id"] = next(counter)
+            server.stdin.write(json.dumps(message) + "\n")
+            server.stdin.flush()
+            return None if notify else json.loads(server.stdout.readline())
 
-    state["rewrite"] = commit_then_external
-    result = state["tool_rewrite"]({"address": "local:test.md", "revision": before_hash,
-                                    "answer": "  Supplied answer.\n"})
-    assert result.endswith(f"Revision: {committed_hash}\n")
-    assert "Concurrent writer" not in result
-    assert state["READS"]["local:test"] == "  Supplied answer.\n"
-    assert state["HISTORY"][-1]["after"] == "  Supplied answer.\n"
-    for action in (lambda: state["tool_rewrite"]({"address": "local:test.md", "revision": committed_hash,
-                                               "answer": "Clobber."}),
-                   lambda: state["seen_answer"]("local:test.md")):
-        try:
-            action()
-        except state["ToolError"]:
-            pass
-        else:
-            raise AssertionError("concurrent edit must require reread")
+        def tool(tool_name, **arguments):
+            result = rpc("tools/call", {"name": tool_name, "arguments": arguments})["result"]
+            return result["isError"], result["content"][0]["text"]
+
+        rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+        rpc("notifications/initialized", notify=True)
+        error, text = tool("read", address="local:test.md")
+        assert not error, text
+        revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
+        # Another writer commits after the read and before the rewrite lands.
+        leaf.write_text("---\nstatus: green\n---\n\nConcurrent writer.\n")
+        error, text = tool("rewrite", address="local:test.md", revision=revision,
+                           answer="  Supplied answer.\n")
+        assert error and ("stale" in text or "changed" in text), text
+        assert "Concurrent writer." in leaf.read_text(), "a concurrent edit must not be clobbered"
+        # The rejected rewrite records neither undo history nor a fresh receipt.
+        error, text = tool("undo", address="local:test.md")
+        assert error and "nothing to undo" in text, text
+        error, text = tool("renew", address="local:test.md")
+        assert error and "changed since you read it" in text, text
+        # Rereading and committing makes the written answer the session baseline.
+        error, text = tool("read", address="local:test.md")
+        assert not error, text
+        revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
+        error, text = tool("rewrite", address="local:test.md", revision=revision,
+                           answer="  Supplied answer.\n")
+        assert not error and "+  Supplied answer." in text, text
+        committed = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
+        assert committed == hashlib.sha256(leaf.read_bytes()).hexdigest()
+        assert "Supplied answer." in leaf.read_text() and "Concurrent writer" not in leaf.read_text()
+        error, text = tool("undo", address="local:test.md")
+        assert not error and "Concurrent writer." in leaf.read_text() and "Supplied answer." not in leaf.read_text()
+        server.stdin.close()
+        assert server.wait(timeout=10) == 0
 
 
 if __name__ == "__main__":

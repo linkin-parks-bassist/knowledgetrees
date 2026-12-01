@@ -2,13 +2,11 @@
 """kt grep, status, audit, and the reusable access-grant function; no models."""
 import json
 import os
+import pty
 import re
 from pathlib import Path
-import runpy
 import subprocess
-import sys
 import tempfile
-from unittest.mock import patch
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 KT = REPOSITORY / "tools/kt"
@@ -32,7 +30,7 @@ def main():
                "KT_ACCESS_STATE_DIR": str(base / "state")}
 
         def kt(*arguments, expected=0, cwd=project):
-            result = subprocess.run([sys.executable, str(KT), *arguments], cwd=cwd, env=env, text=True,
+            result = subprocess.run([str(KT), *arguments], cwd=cwd, env=env, text=True,
                                     capture_output=True)
             assert result.returncode == expected, (arguments, result.returncode, result.stdout, result.stderr)
             return result.stdout
@@ -61,7 +59,7 @@ def main():
         assert limited.count("\n") == 3 and "showing 2 of" in limited
         assert "no_matches" in kt("grep", "zzznope", expected=1)
         assert "invalid regular expression" in subprocess.run(
-            [sys.executable, str(KT), "grep", "-E", "("], cwd=project, env=env, text=True, capture_output=True).stderr
+            [str(KT), "grep", "-E", "("], cwd=project, env=env, text=True, capture_output=True).stderr
         kt("grep", "-E", "(", expected=2)
         kt("grep", "--limit", "0", "x", expected=2)
         assert "no_matches" in kt("grep", "--", "-flag", expected=1), "a leading dash needs -- and is otherwise a usage error"
@@ -105,9 +103,8 @@ def main():
         for count in range(1, 6):
             (dated.parent / f"few-{count}.md").write_text("2026-09-30 " * count)
         long.write_text(long.read_text() + "2026-09-30 " * 5)
-        canonical_paths = runpy.run_path(str(KT))["AUDIT_CANONICAL_LEAVES"]
-        assert "how/to/use/knowledgetrees.md" in canonical_paths
-        assert "how/to/use/kt.md" in canonical_paths
+        # The audit exempts the core operating-instruction leaves at these paths.
+        canonical_paths = ("how/to/use/knowledgetrees.md", "how/to/use/kt.md")
         for root in (project / ".knowledge", global_root):
             for relative in canonical_paths:
                 leaf = root / relative
@@ -128,27 +125,26 @@ def main():
         assert not any(relative in "\n".join(audit) for relative in canonical_paths if relative != "how/to/use/knowledgetrees.md")
         assert "local:how/to/use/knowledgetrees.md" not in "\n".join(audit)
         assert "brown\tlocal:how/to/use/knowledgetrees.md" in kt("status", "--local")
-        proof = subprocess.run([sys.executable, str(KT), "prove", "--local", "--no-stamp"],
+        proof = subprocess.run([str(KT), "prove", "--local", "--no-stamp"],
                                cwd=project, env=env, text=True, capture_output=True)
         assert proof.returncode == 1 and "local:how/to/use/knowledgetrees.md" in proof.stderr
         kt("audit", "--local", "--global", expected=2)
         assert audit_before == {p: p.read_bytes() for p in (project / ".knowledge").rglob("*.md")}, "audit is read-only"
 
-        # The grant function persists a confirmed decision without prompting; the CLI still needs a TTY.
+        # A confirmed decision persists; without a terminal the CLI grants nothing.
         kt("access", str(private), "allow", "--scope", "project", expected=3)
-        with patch.dict(os.environ, {"KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(config_path),
-                                     "KT_ACCESS_STATE_DIR": str(base / "state")}):
-            namespace = runpy.run_path(str(KT))
-            previous = Path.cwd()
-            os.chdir(project)
-            try:
-                config = namespace["access_config"]()
-                root, label, available = namespace["resolve_access_root"](config, str(private))
-                assert namespace["root_access"](root, label) == "ask"
-                namespace["apply_access_decision"](config, root, label, available, "allow", "project", str(project))
-                assert namespace["root_access"](root, label) == "allow"
-            finally:
-                os.chdir(previous)
+        assert kt("grants", str(private)).split("\t")[1] == "ask"
+        master, slave = pty.openpty()
+        try:
+            os.write(master, b"y\n")
+            granted = subprocess.run([str(KT), "access", str(private), "allow", "--scope", "project"],
+                                     cwd=project, env=env, stdin=slave, capture_output=True, text=True)
+        finally:
+            os.close(slave)
+            os.close(master)
+        assert granted.returncode == 0, (granted.stdout, granted.stderr)
+        assert granted.stdout.count("Save 'allow' decision? [y/N] ") == 1
+        assert kt("grants", str(private)).split("\t")[1] == "allow"
         assert "SECRETWORD lives here." in kt("grep", "SECRETWORD"), "an approved root becomes searchable"
         assert "no_matches" in kt("grep", "SECRETWORD", cwd=base, expected=1), "the grant is scoped to the project directory"
     print("grep/status checks passed")

@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
@@ -50,7 +49,7 @@ def main():
 
 
         def run(*args, expected=0, cwd=project):
-            result = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=cwd,
+            result = subprocess.run([str(SCRIPT), *args], cwd=cwd,
                                     env=env, text=True, capture_output=True)
             assert result.returncode == expected, (result.stdout, result.stderr)
             assert "\033[" not in result.stdout
@@ -86,7 +85,7 @@ def main():
         (local / "evil").symlink_to(global_root, target_is_directory=True)
         run("add", "evil escape", "No.", expected=2)
         assert not (global_root / "escape.md").exists()
-        piped = subprocess.run([sys.executable, str(SCRIPT), "add", "how to pipe", "-"],
+        piped = subprocess.run([str(SCRIPT), "add", "how to pipe", "-"],
                                cwd=project, env=env, input="Multiline\nanswer.\n", text=True, capture_output=True)
         assert piped.returncode == 0, piped.stderr
         assert (local / "how/to/pipe.md").read_text().endswith("Multiline\nanswer.\n")
@@ -125,7 +124,7 @@ def main():
         assert run("open", "project:what/is/longexcerpt.md") == long_body + "\n"
         assert run("what", "is", "longexcerpt") == long_body + "\n"
         for arguments in (("open", "local:what/is/longexcerpt.md"), ("what", "is", "longexcerpt")):
-            read = subprocess.run([sys.executable, str(SCRIPT), *arguments], cwd=project, env=env, text=True, capture_output=True)
+            read = subprocess.run([str(SCRIPT), *arguments], cwd=project, env=env, text=True, capture_output=True)
             import hashlib
             assert read.returncode == 0 and read.stdout == long_body + "\n"
             assert "Revision: " + hashlib.sha256(long_body.encode()).hexdigest() in read.stderr
@@ -159,11 +158,11 @@ def main():
         assert "no_matches" in run("find", "zzzzunfindable", expected=1)
         # A bare topic that is neither a command nor a question is searched, not rejected
         # with an argparse usage dump that looks like a broken tool.
-        bare = subprocess.run([sys.executable, str(SCRIPT), "knowledge", "leaves"], cwd=project, env=env,
+        bare = subprocess.run([str(SCRIPT), "knowledge", "leaves"], cwd=project, env=env,
                               text=True, capture_output=True)
         assert bare.returncode == 0 and "matches=" in bare.stdout, (bare.stdout, bare.stderr)
         assert "not a command" in bare.stderr and "kt find" in bare.stderr
-        typo = subprocess.run([sys.executable, str(SCRIPT), "proof"], cwd=project, env=env,
+        typo = subprocess.run([str(SCRIPT), "proof"], cwd=project, env=env,
                               text=True, capture_output=True)
         assert typo.returncode == 2 and "Did you mean" in typo.stderr and "'prove'" in typo.stderr, typo.stderr
         assert run("open", "global:" + leaf) == content
@@ -257,7 +256,7 @@ def main():
         malformed.mkdir()
         broken_config = malformed / "access.json"
         broken_config.write_text("{broken")
-        refused = subprocess.run([sys.executable, str(SCRIPT), "init"], cwd=malformed,
+        refused = subprocess.run([str(SCRIPT), "init"], cwd=malformed,
                                  env={**env, "KT_CONFIG": str(broken_config)}, text=True, capture_output=True)
         assert refused.returncode != 0 and not (malformed / ".knowledge").exists(), \
             "init must validate the registry before creating a tree it cannot register"

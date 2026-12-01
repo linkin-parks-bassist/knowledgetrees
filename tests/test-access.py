@@ -1,56 +1,90 @@
 #!/usr/bin/env python3
 """Root privacy, persistent grants, session isolation, and add-time registration."""
-import argparse
-import io
 import json
 import os
 from pathlib import Path
-import runpy
+import pty
 import subprocess
-import sys
 import tempfile
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
 
 
-def check_owner_matching(api, base):
-    """Compare optimized ownership with the original canonical-path contract."""
+def run_tty(arguments, cwd, response="y", expected=0):
+    """Run an interactive command with a pseudo-terminal on stdin."""
+    master, slave = pty.openpty()
+    try:
+        os.write(master, (response if response.endswith("\n") else response + "\n").encode())
+        result = subprocess.run([str(SCRIPT), *arguments], cwd=cwd, stdin=slave,
+                                capture_output=True, text=True)
+    finally:
+        os.close(slave)
+        os.close(master)
+    assert result.returncode == expected, (arguments, result.stdout, result.stderr)
+    return result
+
+
+def check_owner_matching(base):
+    """Check root ownership: deny at any ancestor wins, then the longest allow."""
     parent = base / "owners"
     private = parent / "private"
     allowed = private / "allowed"
+    open_allowed = base / "open-allowed"
     sibling = base / "owners-suffix"
-    for directory in (allowed, sibling):
+    loose = base / "loose"
+    for directory in (allowed, open_allowed, sibling, loose):
         directory.mkdir(parents=True)
-    roots = (("parent", parent), ("private", private), ("allowed", allowed))
-    policies = {parent: "allow", private: "deny", allowed: "allow"}
+    for relative in (parent / "leaf.md", private / "leaf.md", allowed / "leaf.md",
+                     open_allowed / "leaf.md", sibling / "leaf.md",
+                     loose / "leaf.md", parent / "private-suffix/leaf.md"):
+        relative.parent.mkdir(parents=True, exist_ok=True)
+        relative.write_text("fixture\n")
+    registry = base / "owners.json"
+    registry.write_text(json.dumps({"roots": {
+        "parent": {"path": str(parent), "access": "allow"},
+        "private": {"path": str(private), "access": "deny"},
+        "allowed": {"path": str(allowed), "access": "allow"},
+        "open-allowed": {"path": str(open_allowed), "access": "allow"},
+        "sibling": {"path": str(sibling), "access": "ask"}}}))
+    environment = {**os.environ, "KT_CONFIG": str(registry), "KT_GLOBAL_ROOT": str(base / "global")}
+
+    def access(candidate):
+        result = subprocess.run([str(SCRIPT), "open", str(candidate)], cwd=base,
+                                env=environment, capture_output=True, text=True)
+        return result.returncode, result.stderr
+
+    # The longest registered root owns a path ("private-suffix" stays under the
+    # allow), except that a deny anywhere above it wins.
+    for candidate, code, reason in (
+            (parent / "leaf.md", 0, None),
+            (private / "leaf.md", 3, "is denied"),
+            (allowed / "leaf.md", 3, "is denied"),
+            (sibling / "leaf.md", 3, "requires approval"),
+            (loose / "leaf.md", 2, "outside configured knowledge roots"),
+            (parent / "private-suffix/leaf.md", 0, None),
+            (open_allowed / "leaf.md", 0, None)):
+        actual, stderr = access(candidate)
+        assert actual == code, (candidate, actual, stderr)
+        if reason is not None:
+            assert reason in stderr, (candidate, stderr)
+    # A query-local view still resolves links on each check: no stale grant may
+    # survive retargeting a previously allowed path into a denied subtree.
     link = parent / "link"
     link.symlink_to(private, target_is_directory=True)
-    view = api["RootAccessView"](roots, policies)
-    candidates = [parent, private, allowed, sibling, base,
-                  parent / "private-suffix/leaf.md", private / "leaf.md",
-                  allowed / "leaf.md", link / "leaf.md", parent / "../owners-suffix"]
-    for candidate in candidates:
-        canonical = candidate.resolve()
-        owner = max((root for _, root in roots if canonical.is_relative_to(root)),
-                    key=lambda root: len(root.parts), default=None)
-        expected = owner is not None and policies[owner] == "allow"
-        assert view.allows(candidate) == expected, candidate
-    # A query-local view must still resolve links on each check: no stale grant
-    # may survive retargeting a previously allowed path into a denied subtree.
+    assert access(link / "leaf.md")[0] == 3
     link.unlink()
-    link.symlink_to(allowed, target_is_directory=True)
-    assert view.allows(link / "leaf.md")
+    link.symlink_to(open_allowed, target_is_directory=True)
+    assert access(link / "leaf.md")[0] == 0
     link.unlink()
     link.symlink_to(private, target_is_directory=True)
-    assert not view.allows(link / "leaf.md")
+    assert access(link / "leaf.md")[0] == 3
 
 
 def main():
-    api = runpy.run_path(str(SCRIPT))
     with tempfile.TemporaryDirectory(prefix="kt privacy ") as temporary:
         base = Path(temporary)
-        check_owner_matching(api, base)
+        check_owner_matching(base)
         project = base / "project-a"
         other = base / "project-b"
         global_root = base / "global"
@@ -71,16 +105,18 @@ def main():
             os.chdir(project)
             with patch.dict(os.environ, environment):
                 def run(*arguments, cwd=project, expected=0):
-                    result = subprocess.run([sys.executable, str(SCRIPT), *arguments], cwd=cwd,
+                    result = subprocess.run([str(SCRIPT), *arguments], cwd=cwd,
                                             text=True, capture_output=True)
                     assert result.returncode == expected, (arguments, result.stdout, result.stderr)
                     return result.stdout + result.stderr
 
-                def decision(root, value, scope="project", response="yes", subdirectories=False):
-                    with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value=response) as confirmation, patch("sys.stdout", new=io.StringIO()):
-                        result = api["access_command"](argparse.Namespace(root=root, decision=value, scope=scope, subdirectories=subdirectories))
-                        confirmation.assert_called_once_with(f"Save {value!r} decision? [y/N] ")
-                        return result
+                def decision(root, value, scope="project", response="yes", subdirectories=False, expected=0):
+                    arguments = ["access", str(root), value, "--scope", scope]
+                    if subdirectories:
+                        arguments.append("--subdirectories")
+                    result = run_tty(arguments, cwd=project, response=response, expected=expected)
+                    assert result.stdout.count(f"Save {value!r} decision? [y/N] ") == 1
+                    return result.returncode
 
                 assert "Public local answer" in run("what is local")
                 assert "confidential payload" not in run("find", "secretneedle", expected=1)
@@ -95,7 +131,7 @@ def main():
                 assert (config.read_bytes() if config.exists() else None) == before
                 # Persistent project grant survives new processes and narrows to descendants.
                 for response in ("", "n", "N", "no", "es"):
-                    assert decision("global", "allow", response=response) == 1
+                    assert decision("global", "allow", response=response, expected=1) == 1
                     assert (config.read_bytes() if config.exists() else None) == before
                     run("open", "global:where/is/private.md", expected=3)
                 assert decision("global", "allow", response="y") == 0

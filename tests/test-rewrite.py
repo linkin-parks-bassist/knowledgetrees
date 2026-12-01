@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
@@ -55,7 +54,7 @@ true
                "KT_REWRITE_STATE_DIR": str(base / "state")}
 
         def run(*args, expected=0, content=None):
-            result = subprocess.run([sys.executable, str(SCRIPT), *args], cwd=base, env=env,
+            result = subprocess.run([str(SCRIPT), *args], cwd=base, env=env,
                                     input=content, text=True, capture_output=True)
             assert result.returncode == expected, (args, result.stdout, result.stderr)
             return result
@@ -215,7 +214,7 @@ true
         grow(digest, 1000)
         # Concurrent callers serialize their counters under the leaf lock.
         digest = seed(1000)
-        callers = [subprocess.Popen([sys.executable, str(SCRIPT), "rewrite", "project:long.md",
+        callers = [subprocess.Popen([str(SCRIPT), "rewrite", "project:long.md",
                                      digest, words(1001)], cwd=base, env=env, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(3)]
         results = [(caller.communicate(), caller.returncode) for caller in callers]

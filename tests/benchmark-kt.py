@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import statistics
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -71,7 +70,7 @@ def main():
             for iteration in range(args.repeats + 1):
                 for index, script in enumerate(scripts):
                     start = time.perf_counter()
-                    result = subprocess.run([sys.executable, str(script), *command],
+                    result = subprocess.run([str(script), *command],
                                             cwd=project, env=env, capture_output=True,
                                             stdin=subprocess.DEVNULL, timeout=60)
                     elapsed = time.perf_counter() - start

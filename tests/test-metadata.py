@@ -4,14 +4,13 @@
 import hashlib
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 KT = Path(__file__).resolve().parents[1] / "tools/kt"
 
 
 def run(project, *arguments, expected=0):
-    result = subprocess.run([sys.executable, str(KT), *arguments], cwd=project,
+    result = subprocess.run([str(KT), *arguments], cwd=project,
                             capture_output=True, text=True)
     assert result.returncode == expected, (arguments, result.stdout, result.stderr)
     return result

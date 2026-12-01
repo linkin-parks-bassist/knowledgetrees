@@ -1,4 +1,4 @@
-// Thin adapter; the shared Python handler owns kt info rendering and maintenance turns.
+// Thin adapter; the shared handler owns kt info rendering and maintenance turns.
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -11,9 +11,14 @@ export const KnowledgeTreesPlugin = async ({ client, directory }) => {
   const turns = new Map();
   const handler = join(process.env.KT_GLOBAL_ROOT || join(homedir(), ".knowledge"), ".tools", "kt-hooks");
   const run = (event, payload) => new Promise((resolve) => {
-    const child = spawn(process.env.KT_HOOK_PYTHON || "python3", [handler, "opencode", event], {
-      cwd: directory, stdio: ["pipe", "pipe", "pipe"],
-    });
+    const python = process.env.KT_HOOK_PYTHON;
+    const child = python
+      ? spawn(python, [handler, "opencode", event], {
+          cwd: directory, stdio: ["pipe", "pipe", "pipe"],
+        })
+      : spawn(handler, ["opencode", event], {
+          cwd: directory, stdio: ["pipe", "pipe", "pipe"],
+        });
     let output = "";
     const timer = setTimeout(() => { child.kill(); resolve({}); }, 5000);
     child.stdout.on("data", (chunk) => { output += chunk; });

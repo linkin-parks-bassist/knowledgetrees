@@ -1,19 +1,30 @@
 #!/usr/bin/env python3
 """Persistent bypass, forced privacy, and canonical root address regressions."""
-import argparse
-import io
 import json
 import os
 from pathlib import Path
-import runpy
+import pty
 import subprocess
-import sys
 import tempfile
 from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 CLI = REPO / "tools/kt"
-api = runpy.run_path(str(CLI))
+
+
+def run_tty(arguments, response="", cwd=None, expected=0):
+    """Run an interactive command with a pseudo-terminal on stdin."""
+    master, slave = pty.openpty()
+    try:
+        line = response if response.endswith("\n") else response + "\n"
+        os.write(master, line.encode())
+        result = subprocess.run([str(CLI), *arguments], cwd=cwd, stdin=slave,
+                                capture_output=True, text=True)
+    finally:
+        os.close(slave)
+        os.close(master)
+    assert result.returncode == expected, (arguments, result.stdout, result.stderr)
+    return result
 
 with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
     base = Path(temporary)
@@ -45,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
         os.chdir(project)
         with patch.dict(os.environ, environment):
             def run(*args, expected=0, cwd=project):
-                result = subprocess.run([sys.executable, str(CLI), *args], cwd=cwd,
+                result = subprocess.run([str(CLI), *args], cwd=cwd,
                                         capture_output=True, text=True)
                 assert result.returncode == expected, (args, result.stdout, result.stderr)
                 return result.stdout + result.stderr
@@ -55,10 +66,9 @@ with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
             run("--dangerously-skip-permissions", expected=3)
             assert registry.read_bytes() == before
             for response, expected in (("", 1), ("n", 1), ("y", 0)):
-                with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value=response) as prompt, patch("sys.stdout", new=io.StringIO()):
-                    code = api["permissions_command"](argparse.Namespace(dangerously_skip_permissions=True, reset=False))
-                    assert code == expected
-                    prompt.assert_called_once_with("Save permission setting? [y/N] ")
+                result = run_tty(("permissions", "--dangerously-skip-permissions"),
+                                 response=response, cwd=project, expected=expected)
+                assert result.stdout.count("Save permission setting? [y/N] ") == 1
                 if expected:
                     assert registry.read_bytes() == before
             assert json.loads(registry.read_text())["dangerously_skip_permissions"] is True
@@ -107,10 +117,10 @@ with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
             run("add", "what is local", "captured", "--local")
             assert 'revised_at:' in (local / "what/is/local.md").read_text()
             # Restoring checks keeps force-private and existing root policies intact.
-            with patch("sys.stdin.isatty", return_value=True), patch("builtins.input", return_value="yes"), patch("sys.stdout", new=io.StringIO()):
-                assert api["permissions_command"](argparse.Namespace(dangerously_skip_permissions=False, reset=True)) == 0
+            result = run_tty(("permissions", "--reset"), response="yes", cwd=project)
+            assert "Save permission setting? [y/N] " in result.stdout
             run("open", "global:where/is/answer.md", expected=3)
-            assert api["root_access"](private) == "force-private"
+            assert run("grants", str(private)).strip() == "force-private"
             cfg = json.loads(registry.read_text())
             cfg["dangerously_skip_permissions"] = "yes"
             registry.write_text(json.dumps(cfg))
