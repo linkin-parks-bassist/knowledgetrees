@@ -294,12 +294,19 @@ def opencode_v1_config_text(current: str, target_home: Path) -> str:
 
 def codex_mcp_text(current: str, server: Path) -> str:
     existing = tomllib.loads(current).get("mcp_servers", {}) if current.strip() else {}
-    if not isinstance(existing, dict) or "knowledgetrees" in existing:
+    if isinstance(existing, dict) and "knowledgetrees" in existing:
+        entry = existing["knowledgetrees"]
+        if (isinstance(entry, dict) and entry.get("command") == "python3"
+                and entry.get("args") == [str(server)]):
+            old_block = f"command = \"python3\"\nargs = [{json.dumps(str(server))}]"
+            new_block = f"command = {json.dumps(str(server))}\nargs = []"
+            if old_block in current:
+                return current.replace(old_block, new_block, 1)
         return current  # respect an existing (possibly customized) registration
     separator = "" if not current else ("\n" if current.endswith("\n") else "\n\n")
     return current + separator + (
         "# BEGIN KNOWLEDGETREES MCP\n[mcp_servers.knowledgetrees]\n"
-        f"command = \"python3\"\nargs = [{json.dumps(str(server))}]\n# END KNOWLEDGETREES MCP\n")
+        f"command = {json.dumps(str(server))}\nargs = []\n# END KNOWLEDGETREES MCP\n")
 
 
 def opencode_mcp_text(current: str, server: Path) -> str:
@@ -314,14 +321,22 @@ def opencode_mcp_text(current: str, server: Path) -> str:
         if not isinstance(servers, dict):
             raise ValueError("OpenCode 2 mcp.servers must be an object")
         if "knowledgetrees" in servers:
+            entry = servers["knowledgetrees"]
+            if isinstance(entry, dict) and entry.get("command") == ["python3", str(server)]:
+                entry["command"] = [str(server)]
+                return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
             return current
-        servers["knowledgetrees"] = {"type": "local", "command": ["python3", str(server)], "disabled": False}
+        servers["knowledgetrees"] = {"type": "local", "command": [str(server)], "disabled": False}
         return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
     if not isinstance(config.get("mcp", {}), dict):
         raise ValueError("OpenCode configuration must be an object whose mcp field is an object")
     if "knowledgetrees" in config.setdefault("mcp", {}):
+        entry = config["mcp"]["knowledgetrees"]
+        if isinstance(entry, dict) and entry.get("command") == ["python3", str(server)]:
+            entry["command"] = [str(server)]
+            return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
         return current
-    config["mcp"]["knowledgetrees"] = {"type": "local", "command": ["python3", str(server)], "enabled": True}
+    config["mcp"]["knowledgetrees"] = {"type": "local", "command": [str(server)], "enabled": True}
     return json.dumps(config, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -332,8 +347,14 @@ def copilot_mcp_bytes(config_path: Path, server: Path) -> bytes:
     if not isinstance(config, dict) or not isinstance(config.get("mcpServers", {}), dict):
         raise ValueError("Copilot MCP configuration must be an object whose mcpServers field is an object")
     if "knowledgetrees" in config.setdefault("mcpServers", {}):
+        entry = config["mcpServers"]["knowledgetrees"]
+        if (isinstance(entry, dict) and entry.get("command") == "python3"
+                and entry.get("args") == [str(server)]):
+            entry["command"] = str(server)
+            entry["args"] = []
+            return (json.dumps(config, indent=2) + "\n").encode()
         return current.encode()
-    config["mcpServers"]["knowledgetrees"] = {"type": "local", "command": "python3", "args": [str(server)], "tools": ["*"]}
+    config["mcpServers"]["knowledgetrees"] = {"type": "local", "command": str(server), "args": [], "tools": ["*"]}
     return (json.dumps(config, indent=2) + "\n").encode()
 
 
@@ -341,13 +362,17 @@ def register_claude_mcp(target_home: Path, server: Path) -> str:
     """Use Claude Code's own CLI: it rewrites ~/.claude.json constantly, so never edit that file directly."""
     environment = {**os.environ, "HOME": str(target_home)}
     try:
-        if subprocess.run(["claude", "mcp", "get", "knowledgetrees"], env=environment, cwd=target_home,
-                          capture_output=True, timeout=60).returncode == 0:
-            return "already registered"
-        added = subprocess.run(["claude", "mcp", "add", "--scope", "user", "knowledgetrees", "--", "python3", str(server)],
+        existing = subprocess.run(["claude", "mcp", "get", "knowledgetrees"], env=environment, cwd=target_home,
+                                  capture_output=True, text=True, timeout=60)
+        if existing.returncode == 0:
+            if "python3" not in existing.stdout:
+                return "already registered"
+            subprocess.run(["claude", "mcp", "remove", "--scope", "user", "knowledgetrees"],
+                           env=environment, cwd=target_home, capture_output=True, text=True, timeout=60)
+        added = subprocess.run(["claude", "mcp", "add", "--scope", "user", "knowledgetrees", "--", str(server)],
                                env=environment, cwd=target_home, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
-        return f"skipped (claude CLI unavailable); run: claude mcp add --scope user knowledgetrees -- python3 {shlex.quote(str(server))}"
+        return f"skipped (claude CLI unavailable); run: claude mcp add --scope user knowledgetrees -- {shlex.quote(str(server))}"
     return "registered" if added.returncode == 0 else f"failed: {added.stderr.strip()}"
 
 
@@ -404,7 +429,12 @@ def claude_settings_bytes(settings_path: Path, handler: Path) -> tuple[bytes, in
         groups = hooks.setdefault(name, [])
         if not isinstance(groups, list) or any(not isinstance(g, dict) or not isinstance(g.get("hooks", []), list) for g in groups):
             raise ValueError(f"malformed Claude Code {name} hooks")
-        command = f"python3 {shlex.quote(str(handler))} claude {event}"
+        legacy_command = f"python3 {shlex.quote(str(handler))} claude {event}"
+        command = f"{shlex.quote(str(handler))} claude {event}"
+        for g in groups:
+            for h in g.get("hooks", []):
+                if isinstance(h, dict) and h.get("command") == legacy_command:
+                    h["command"] = command
         if not any(isinstance(h, dict) and h.get("command") == command for g in groups for h in g.get("hooks", [])):
             groups.append({**({"matcher": matcher} if matcher else {}),
                            "hooks": [{"type": "command", "command": command, "timeout": 5,
@@ -461,7 +491,12 @@ def hook_installs(repository: Path, target_home: Path,
         groups = hooks.setdefault(name, [])
         if not isinstance(groups, list) or any(not isinstance(g, dict) or not isinstance(g.get("hooks", []), list) for g in groups):
             raise ValueError(f"malformed Codex {name} hooks")
-        command = f"python3 {shlex.quote(str(handler))} codex {event}"
+        legacy_command = f"python3 {shlex.quote(str(handler))} codex {event}"
+        command = f"{shlex.quote(str(handler))} codex {event}"
+        for g in groups:
+            for h in g.get("hooks", []):
+                if isinstance(h, dict) and h.get("command") == legacy_command:
+                    h["command"] = command
         if not any(isinstance(h, dict) and h.get("command") == command for g in groups for h in g.get("hooks", [])):
             groups.append({**({"matcher": "Bash"} if event == "before" else
                              {"matcher": "^(startup|resume|clear|compact)$"} if event == "start" else {}),
@@ -469,8 +504,8 @@ def hook_installs(repository: Path, target_home: Path,
                             "timeout": 5, **({"additionalContextLimit": 20000} if event == "start" else {}),
                             "statusMessage": "Knowledge-tree reminders"}]})
     codex_bytes = (current if config == original else json.dumps(config, indent=2) + "\n").encode()
-    copilot = {"version": 1, "hooks": {name: [{"type": "command", "exec": "python3",
-                  "args": [str(handler), "copilot", event], "timeoutSec": 5}]
+    copilot = {"version": 1, "hooks": {name: [{"type": "command", "exec": str(handler),
+                  "args": ["copilot", event], "timeoutSec": 5}]
                for name, event in (("sessionStart", "start"), ("agentStop", "stop"))}}
     claude_path = target_home / ".claude/settings.json"
     claude_bytes, claude_mode = claude_settings_bytes(claude_path, handler)
