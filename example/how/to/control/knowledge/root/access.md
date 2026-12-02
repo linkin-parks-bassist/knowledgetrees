@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:37+11:00"
+revised_at: "2026-12-02T09:40:07+00:00"
 ---
 
 Root discovery uses only the exact current-directory tree, the known global
@@ -11,8 +11,7 @@ checks `.knowledge/where/am/i.md` from `~` down to the working directory and pri
 only ancestor orientations whose roots are accessible from that working directory;
 it does not add those roots to discovery.
 The private registry is ~/.knowledge/.tools/roots.json; KT_CONFIG overrides it.
-Registered roots are not indexed in advance. Registration saves root metadata,
-not approval or leaf content.
+Registration saves root metadata, not approval or leaf content.
 
 ## Root identities
 
@@ -28,7 +27,7 @@ the target root. Existing leaves are not automatically relabeled.
 
 ## Ordinary policies and grants
 
-Root policies are allow, ask, deny, and force-private. Local scope is implicitly
+Root policies are allow, allow-on-demand, ask, deny, and force-private. `allow-on-demand` permits explicit qualified reads without default-search inclusion. Local scope is implicitly
 allowed unless denied. Wider roots default to ask. Ordinary ask/deny roots may
 appear in roots output with their canonical identity, but their leaves, snippets,
 and rankings remain inaccessible. A force-private root is completely omitted.
@@ -66,14 +65,7 @@ Asking through the harness: an agent calls `knowledgetrees.access_request(root, 
 
 ## Actor authority
 
-A trusted launcher may supply `KT_ACTOR=bot-name`. The user authorizes that identity
-with `kt actor bot-name allow`; inspect with `kt actor bot-name`, revoke with
-`kt actor bot-name reset`. The private registry stores `actors` policies of allow,
-ask or deny. An actor grant follows the launcher across directories and future
-registrations; it changes no project/session grants. Root deny and force-private
-remain stronger. Unconfigured identities and MCP client names grant nothing.
-Project revocation cannot remove actor authority. Launcher identity is trusted, not a Unix sandbox.
-Discovery still uses local/global/registered roots; no filesystem scan is added.
+A trusted launcher supplies `KT_ACTOR=bot-name`. Set its default with `kt actor bot-name allow|allow-on-demand|ask|deny|reset`, or append `--root ROOT` for a per-root policy. Inspect with `kt actor bot-name`. The private registry accepts an actor default string or an object with `default` and `roots` policies. Deepest matching per-root policy wins over actor default, project, and session grants. Root deny and force-private remain stronger. Unconfigured identities and MCP client names grant nothing. Project revocation cannot remove actor authority; launcher identity is trusted, not a Unix sandbox. Discovery remains local/global/registered.
 
 ## Persistent bypass
 

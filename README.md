@@ -17,11 +17,17 @@ include order, dependencies, build procedures, architecture, policy, complete
 specifications, and plans. No useful answer is too fine-grained. A fresh agent can
 retrieve that knowledge without reconstructing it from previous conversations.
 
-This repository ships a standard-library Python CLI, a 23-tool MCP server, startup
+This repository ships a native C11 CLI, a 23-tool MCP server, startup
 and maintenance adapters for **Claude Code, Codex, OpenCode, and Copilot CLI**, an
 installer, regression tests, and reusable guidance in [`example/`](example/).
 
 ## Install and start a tree
+
+Installation requires Linux, Python 3 for the installer, and the SQLite 3 shared
+library (`libsqlite3.so.0`) for native state storage. The bundled executables are
+Linux x86-64 binaries. To rebuild them, install GCC and Make, then run `make`;
+`make check` checks C syntax. Rebuild on your target Linux system when the bundled
+binaries are incompatible.
 
 From a complete clone, preview installation and then install:
 
@@ -37,8 +43,9 @@ registers the MCP server with all four harnesses. If the Claude CLI is absent, i
 prints the manual registration command.
 
 Existing orientations, unrelated configuration, other MCP servers, and existing
-`knowledgetrees` registrations are preserved. The example's illustrative spec and
-plan are excluded. Differing managed files require explicit `--force`; inspect
+`knowledgetrees` registrations are preserved, except managed legacy `python3`
+launch commands are migrated to invoke the native executables directly. The
+example's illustrative spec and plan are excluded. Differing managed files require explicit `--force`; inspect
 the differences first. Even with `--force`, an existing orientation is preserved.
 The installer removes its legacy managed `~/AGENTS.md` block and preserves any
 other contents.
@@ -139,8 +146,10 @@ retrieved separately and composed for the task.
 ## Tools for agents
 
 When MCP tools are available, agents use them in preference to the shell. The
-server delegates knowledge semantics to the CLI, keeping access, revisions,
-lifecycle, and proofs consistent. Tool names are plain (`read`, `rewrite`); each
+CLI and server call the same C core in-process, keeping access, revisions,
+lifecycle, and proofs consistent. The server caches root views, inventories, and
+parsed leaves across calls, checking filesystem notifications and metadata for
+changes. Tool names are plain (`read`, `rewrite`); each
 harness adds its own server prefix, such as `mcp__knowledgetrees__read` or
 `knowledgetrees_read`, so this guide writes them `knowledgetrees.read`.
 
@@ -335,6 +344,9 @@ Trusted bot launchers can supply `KT_ACTOR=bot-name`. A user-authorized
 `kt actor bot-name allow` grants that actor access across working directories,
 including newly registered roots. It grants nothing to other clients in the same
 folder. Inspect with `kt actor bot-name`; revoke with `kt actor bot-name reset`.
+Append `--root ROOT` to set or reset a per-root actor policy. The deepest matching
+per-root policy overrides the actor default and project/session grants. Actor
+policies support `allow`, `allow-on-demand`, `ask`, and `deny`.
 Identity alone or an MCP client name grants nothing. Actor policy is stored in
 `actors` in the private root registry; ordinary root denial and force-private still
 win. This is a trusted-launcher policy, not an OS sandbox against the same Unix user.
@@ -347,7 +359,9 @@ orientations.
 
 Use returned root-qualified addresses: `local:PATH`, `global:PATH`, or a full
 canonical root directory followed by `:PATH`. `project:` and registered names
-remain input aliases. Registration does not grant access. Wider roots default to
+remain input aliases. Registration does not grant access. `allow-on-demand`
+permits explicit root-qualified reads while excluding that root from default
+lookup, find, dictionary, and grep results. Wider roots default to
 `ask`; ordinary restricted roots withhold leaf content. `force-private` also
 hides root identity outside exact local scope and overrides grants and bypass.
 
@@ -447,8 +461,9 @@ returns its diff and committed revision. See the complete
 
 | Path | Role |
 | --- | --- |
-| [`tools/kt`](tools/kt) | Root/access, retrieval, complete-answer mutation, lifecycle, audit, and proof semantics |
-| [`tools/kt-mcp`](tools/kt-mcp) | Typed stdio MCP adapter over the CLI |
+| [`src/`](src/), [`Makefile`](Makefile) | Shared C11 core and build rules for the three native executables |
+| [`tools/kt`](tools/kt) | Native CLI for root/access, retrieval, mutation, lifecycle, audit, and proofs |
+| [`tools/kt-mcp`](tools/kt-mcp) | Native stdio MCP adapter over the shared core with a session cache |
 | [`tools/kt-hooks`](tools/kt-hooks), [`tools/kt-opencode.mjs`](tools/kt-opencode.mjs) | Harness startup and maintenance adapters |
 | [`install`](install) | Knowledge-first deployment and configuration merge |
 | [`example/`](example/) | Public reusable methodology and illustrative planning/specification leaves |
@@ -460,9 +475,10 @@ belongs in `.knowledge/`; reusable distributable guidance belongs in `example/`.
 The public [`example/where/am/i.md`](example/where/am/i.md) is deliberately empty
 for adopters and is not this project's orientation.
 
-Run all regression suites from the checkout:
+Rebuild the executables, then run all regression suites from the checkout:
 
 ```bash
+make
 for suite in tests/test-*.py; do
     python3 -B "$suite" || exit
 done

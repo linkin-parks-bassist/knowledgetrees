@@ -1988,7 +1988,7 @@ static kt_json_t *build_tools(void)
     properties = kt_json_object();
     if (properties == NULL ||
             props_add(properties, "pattern", prop_string_desc(
-                "Literal text, or a Python regular expression with regex")) != 0 ||
+                "Literal text, or a POSIX extended regular expression with regex")) != 0 ||
             props_add(properties, "regex", prop_bool()) != 0 ||
             props_add(properties, "ignore_case", prop_bool()) != 0 ||
             props_add(properties, "files_only", prop_bool()) != 0 ||

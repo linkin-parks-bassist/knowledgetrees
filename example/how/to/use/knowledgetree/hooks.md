@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:04:35+11:00"
+revised_at: "2026-12-02T09:39:45+00:00"
 ---
 
 Install startup context and turn-end maintenance reminders with the knowledge-tree
@@ -9,7 +9,7 @@ infrastructure while preserving leaves and hardlinked skills. Preview first with
 `--dry-run`. The same run deploys and registers the MCP server unless `--no-mcp` is
 given.
 
-The shared Python handler lives at `~/.knowledge/.tools/kt-hooks`. Claude Code
+The native handler is `~/.knowledge/.tools/kt-hooks`. Claude Code
 definitions (`SessionStart`, `Stop`) merge into `~/.claude/settings.json`; Codex
 definitions (`SessionStart`, `Stop`) merge into `~/.codex/hooks.json`; OpenCode loads
 `~/.config/opencode/plugins/knowledgetrees.js`; Copilot CLI loads

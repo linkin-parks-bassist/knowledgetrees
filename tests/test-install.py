@@ -33,6 +33,27 @@ def run(*arguments: str, expected: int = 0, answer: str = "Y\n") -> subprocess.C
 
 def main() -> None:
     merge = runpy.run_path(str(INSTALLER))["opencode_config_text"]
+    functions = runpy.run_path(str(INSTALLER))
+    server = Path("/example-user/.knowledge/.tools/kt-mcp")
+    legacy_codex = '[mcp_servers.knowledgetrees]\ncommand = "python3"\nargs = ' + json.dumps([str(server)]) + '\n'
+    migrated = functions["codex_mcp_text"](legacy_codex, server)
+    assert tomllib.loads(migrated)["mcp_servers"]["knowledgetrees"] == {"command": str(server), "args": []}
+    assert functions["codex_mcp_text"](migrated, server) == migrated
+    for v2 in (False, True):
+        legacy_entry = {"type": "local", "command": ["python3", str(server)], "custom": "keep"}
+        mcp = {"servers": {"knowledgetrees": legacy_entry}} if v2 else {"knowledgetrees": legacy_entry}
+        migrated = functions["opencode_mcp_text"](json.dumps({"mcp": mcp}), server)
+        entries = json.loads(migrated)["mcp"]
+        entry = entries["servers"]["knowledgetrees"] if v2 else entries["knowledgetrees"]
+        assert entry == {"type": "local", "command": [str(server)], "custom": "keep"}
+        assert functions["opencode_mcp_text"](migrated, server) == migrated
+    with tempfile.TemporaryDirectory(prefix="kt-legacy-mcp-") as temporary:
+        config = Path(temporary) / "mcp-config.json"
+        config.write_text(json.dumps({"mcpServers": {"knowledgetrees": {"command": "python3", "args": [str(server)], "tools": ["*"]}}}))
+        migrated = functions["copilot_mcp_bytes"](config, server)
+        assert json.loads(migrated)["mcpServers"]["knowledgetrees"] == {"command": str(server), "args": [], "tools": ["*"]}
+        config.write_bytes(migrated)
+        assert functions["copilot_mcp_bytes"](config, server) == migrated
     hypothetical_home = Path("/example-user")
     scoped = "/example-user/.knowledge/**"
     reordered = merge(json.dumps({"permission": {"read": {scoped: "allow", "*": "deny"}}}), hypothetical_home)
@@ -155,9 +176,9 @@ def main() -> None:
         assert copilot_hooks["hooks"]["sessionStart"][0]["args"][-2:] == ["copilot", "start"]
         server = knowledge / ".tools/kt-mcp"
         assert server.read_bytes() == (REPOSITORY / "tools/kt-mcp").read_bytes() and os.access(server, os.X_OK)
-        assert tomllib.loads(codex_config.read_text())["mcp_servers"]["knowledgetrees"] == {"command": "python3", "args": [str(server)]}
-        assert json.loads(opencode_config.read_text())["mcp"]["knowledgetrees"] == {"type": "local", "command": ["python3", str(server)], "enabled": True}
-        assert json.loads((target_home / ".copilot/mcp-config.json").read_text())["mcpServers"]["knowledgetrees"]["args"] == [str(server)]
+        assert tomllib.loads(codex_config.read_text())["mcp_servers"]["knowledgetrees"] == {"command": str(server), "args": []}
+        assert json.loads(opencode_config.read_text())["mcp"]["knowledgetrees"] == {"type": "local", "command": [str(server)], "enabled": True}
+        assert json.loads((target_home / ".copilot/mcp-config.json").read_text())["mcpServers"]["knowledgetrees"]["args"] == []
         if shutil.which("claude"):
             assert "knowledgetrees" in json.loads((target_home / ".claude.json").read_text())["mcpServers"]
         canonical = knowledge / "how" / "to" / "use" / "knowledgetrees.md"
@@ -342,7 +363,7 @@ def main() -> None:
         assert v2["mcp"]["servers"]["unrelated"]["disabled"] is True
         server = home / ".knowledge/.tools/kt-mcp"
         assert v2["mcp"]["servers"]["knowledgetrees"] == {
-            "type": "local", "command": ["python3", str(server)], "disabled": False}
+            "type": "local", "command": [str(server)], "disabled": False}
         plugin_dir = home / ".config/opencode2/opencode/plugins/knowledgetrees"
         assert str(plugin_dir) in v2["plugins"]
         assert (plugin_dir / "index.mjs").read_bytes() == (REPOSITORY / "tools/kt-opencode2.mjs").read_bytes()
