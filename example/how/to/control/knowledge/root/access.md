@@ -50,10 +50,7 @@ root-wide policy; revoke it with `kt access ROOT reset --scope all` or replace i
 with a different root-wide policy. Project/session grants cannot revoke privacy.
 Only the user may authorize access. A direct, unambiguous instruction to see,
 read, or access a named root, including “grant yourself access,” is explicit
-authorization once kt resolves that registered label or path. Unless the user
-requests broader access, use the least sufficient scope, normally project scope
-for a project task. An agent may then answer the matching CLI confirmation; this
-carries out the user's decision rather than inventing one. Ask only when the root
+authorization once kt resolves that registered label or path. Use actor policy for identity-owned access; MCP scopes cannot substitute. For ordinary grants choose the least sufficient authorized scope. Ask only when the root
 or intended scope is genuinely ambiguous. Inspect the displayed resolved root and
 scope before answering, and never substitute the persistent global bypass.
 

@@ -111,7 +111,8 @@ def main():
         assert "startup with no user task" in initialized["result"]["instructions"]
         assert "explicitly permits ignoring that specific status" in initialized["result"]["instructions"]
         assert "grant yourself access" in initialized["result"]["instructions"]
-        assert "normally project" in initialized["result"]["instructions"]
+        for guidance in (initialized["result"]["instructions"], listed["access_request"]["description"], listed["access_confirm"]["description"]):
+            assert "identity-owned access" in guidance and "actor policy" in guidance
         instructions = initialized["result"]["instructions"]
         assert "Tool signatures (" in instructions
         for name, definition in listed.items():
@@ -489,7 +490,7 @@ def main():
         # Without a client that can prompt, a request returns a one-time MCP continuation and grants nothing.
         error, text = tool("access_request", root=str(vaults["vault"]), reason="need the vault")
         assert not error and "knowledgetrees.access_confirm" in text and "cannot show approval prompts" in text
-        assert "direct, unambiguous instruction" in text and "normally project" in text
+        assert "direct, unambiguous instruction" in text and "identity-owned access" in text
         pending_id = re.search(r"request_id: (kt-access-[A-Za-z0-9_-]+)", text).group(1)
         assert json.loads((root / "config.json").read_text())["projects"] == {}, "request alone never grants"
         error, text = tool("access_confirm", request_id="unknown", scope="project")

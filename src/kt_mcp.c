@@ -1865,7 +1865,8 @@ static const char *BASE_INSTRUCTIONS =
     "knowledgetrees.access_request: it asks through the harness. Release access you no longer need with "
     "knowledgetrees.access_revoke. A direct, unambiguous user instruction to see, read, or access a named root, including "
     "an instruction to grant yourself access, is explicit authorization once kt resolves that root. Unless the "
-    "user requests broader access, use the least sufficient scope (normally project). If client elicitation did "
+    "user specifies a scope, use the least sufficient scope. For identity-owned access, use the trusted launcher's actor policy; "
+    "access_request and access_confirm cannot grant identity scope. If client elicitation did "
     "not complete and authorization is absent or genuinely ambiguous, ask the user; otherwise finish the pending "
     "request with knowledgetrees.access_confirm. Never work around a refusal.";
 
@@ -2453,7 +2454,7 @@ combine_done:
                 "Ask the USER, through the harness, to allow reading a restricted root. Only the user can answer; you cannot "
                 "grant access yourself. Give a short honest reason. Some clients return decline without displaying a prompt; "
                 "the tool will report that client action and issue a pending request for knowledgetrees.access_confirm. Never work around "
-                "access policy.",
+                "access policy. For identity-owned access, use the trusted launcher's actor policy instead.",
                 properties, req, 2, 0, 0, 0)) != 0)
             goto fail;
     }
@@ -2474,7 +2475,7 @@ combine_done:
                 "access_confirm", "Complete authorized root access",
                 "Complete a pending access request only after the user explicitly authorizes that exact root and scope in "
                 "conversation. A direct, unambiguous instruction to access the resolved root is explicit authorization; "
-                "without a broader request, use the least sufficient scope (normally project). This is the MCP fallback "
+                "use only a scope that matches the authorization. For identity-owned access, use the trusted launcher's actor policy instead. This is the MCP fallback "
                 "when client elicitation was unavailable, cancelled, declined without a visible prompt, or errored. Never "
                 "call it based on the agent's own decision.",
                 properties, req, 2, 0, 0, 0)) != 0)
@@ -5427,7 +5428,7 @@ static int access_fallback(const char *root, const char *project,
     if (kt_strbuf_appendf(&text,
             "%s No access changed. If the user already gave a direct, unambiguous instruction to "
             "access this resolved root, that is explicit authorization: call knowledgetrees.access_confirm with the least "
-            "sufficient scope (normally project) unless they requested broader access. Otherwise ask the user to "
+            "sufficient authorized scope. For identity-owned access, use the trusted launcher's actor policy instead. Otherwise ask the user to "
             "authorize this exact root and one exact scope (%s).\n"
             "request_id: %s\nRoot awaiting approval: %s\n"
             "Do not call knowledgetrees.access_confirm without that user authorization.",
@@ -5613,7 +5614,8 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                 kt_strbuf_appendf(&message,
                     "An agent is asking to read a knowledge root.\n\nRoot: %s\n"
                     "Project directory: %s\nReason (from the agent): %s\n\n"
-                    "Approving lets kt read this root's leaves for this project; retrieved text may be sent to your model provider. "
+                    "Approving lets kt read this root's leaves within the selected scope; retrieved text may be sent to your model provider. "
+                    "For identity-owned access, decline this prompt and configure the trusted launcher's actor policy. "
                     "It does not grant direct filesystem access. Decline to refuse.",
                     identity, cwd, reason) != 0) {
             free(identity);

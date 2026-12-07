@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-02T09:39:45+00:00"
+revised_at: "2026-12-07T01:03:06+00:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -29,7 +29,7 @@ Every mutation honors canonical root identity, access policy, revision locking, 
 
 The native C11 CLI and 23-tool MCP server share an in-process semantic core; reads accept budgeted `refs` expansion. Whole reads and exact lookups render marked, access-checked `![[address]]` inlines with inode cycle protection and expose unexpanded editable source. Owner hashes, renewal, undo and inspections use stored source. Move repairs accessible inline references; remove/combine protect their targets. `what/is/required/of/leaf/inlining.md` owns the acceptance details. Useful read and access flows also return structured content. `knowledgetrees.rewrite` has CLI lifecycle parity for setting or clearing expiry and verifiability; search exposes coverage control; proof exposes timeout and verbosity.
 
-Registered wider roots default to ask; deny and force-private win over grants. Actor defaults and per-root overrides support `allow-on-demand`: explicit reads without default-search inclusion. Trusted launchers may carry user-authorized `KT_ACTOR` authority across working directories and future registrations, without granting other clients access through their folder. MCP client names alone grant nothing. MCP request accepts a preferred scope and offers session scope only when a stable harness session identity exists. Project and session access can be directly relinquished; wider revocation requires user confirmation. Failed elicitation changes nothing and may yield an exact one-time continuation ID. Agents never invent approval: a direct, unambiguous user instruction to access a named root is explicit authorization once kt resolves it, and absent a broader request authorizes the least sufficient scope, normally project. Persistent bypass and direct policy administration remain terminal-only.
+Registered wider roots default to ask; deny and force-private win over grants. Actor defaults and per-root overrides support `allow-on-demand`: explicit reads without default-search inclusion. Trusted launchers may carry user-authorized `KT_ACTOR` authority across working directories and future registrations, without granting other clients access through their folder. MCP client names alone grant nothing. MCP request accepts a preferred scope and offers session scope only when a stable harness session identity exists. Project and session access can be directly relinquished; wider revocation requires user confirmation. Failed elicitation changes nothing and may yield an exact one-time continuation ID. Agents never invent approval: a direct, unambiguous user instruction to access a named root is explicit authorization once kt resolves it. Identity grants require actor policy; otherwise confirm the least sufficient scope. Persistent bypass and direct policy administration remain terminal-only.
 
 ## Maintenance and integration
 

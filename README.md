@@ -377,8 +377,10 @@ pending request. It does not assume the user refused. Explicit conversational
 authorization for that exact root and scope lets the agent complete it through
 `knowledgetrees.access_confirm`. A direct, unambiguous instruction such as “read and grant
 yourself access to the shared tree” supplies authorization once kt resolves the
-named root. Unless broader access was requested, use the least sufficient scope,
-normally project, without repeated clarification. Ambiguous roots or scopes need
+named root. For identity-owned access, configure the trusted launcher's actor policy
+for the named identity and root. None of the MCP approval scopes grants access to an
+identity across working directories while excluding other identities. For an ordinary
+root request, use the least sufficient authorized scope. Ambiguous roots or scopes need
 clarification. A failed prompt alone grants nothing, and an actual user refusal
 must be respected.
 

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-29T23:06:47+11:00"
+revised_at: "2026-12-07T01:02:59+00:00"
 ---
 
 Knowledge-root access is enforced by the CLI semantic spine and inherited by MCP and hooks. Discovery uses only the exact current-directory tree, the global root, and explicitly registered roots; parent trees are not lookup roots. The presentation-only `kt info` ancestor walk may show accessible orientations without granting discovery access.
@@ -25,6 +25,8 @@ Choose the least sufficient scope. Session grants expire after seven days. Proje
 A trusted launcher supplies `KT_ACTOR=identity-name`. Authorize an identity default with `kt actor NAME allow|allow-on-demand|ask|deny|reset`, or scope a grant to a specific root with `--root ROOT`; inspect with `kt actor NAME`. The private registry stores `actors` as either a default string or `{"default": ..., "roots": {"/abs/path": "allow"|"allow-on-demand"|"ask"|"deny"}}`. Deepest matching per-root actor policy wins over actor default, project, and session grants; root `deny` and `force-private` remain stronger. Unconfigured identities and MCP client names grant nothing. Launcher identity is trusted, not a Unix sandbox.
 
 ## MCP flow
+
+Identity-owned access requires launcher actor policy. None of the MCP approval scopes selects an actor.
 
 `knowledgetrees.access_status` reports effective access and its source. `knowledgetrees.access_request` asks through harness elicitation (offering session scope only when a stable session ID exists) and returns a one-time pending ID if elicitation does not complete. A direct, unambiguous user instruction to access a resolved root authorizes `knowledgetrees.access_confirm` at the least sufficient scope; otherwise ask. `knowledgetrees.access_revoke` directly relinquishes session or exact-project grants and asks before wider revocations.
 
