@@ -421,9 +421,10 @@ typedef struct {
 
 static const command_help COMMAND_HELP[] = {
     { "info",
-      "usage: kt info [-h] [--no-prove] [--json]",
+      "usage: kt info [-h] [--no-prove] [--tool-args] [--json]",
       "load startup knowledge and normally prove its local scope",
       "  --no-prove            load startup knowledge without executing leaf proof commands\n"
+      "  --tool-args           include compact MCP tool signatures and required keys\n"
       "  --json                wrap the startup text in a JSON object\n" },
     { "init",
       "usage: kt init [-h] [--project] [orientation]",
@@ -1051,6 +1052,7 @@ static int cmd_info(int argc, char **argv, int start)
     kt_strbuf err = KT_STRBUF_INIT;
     char *error = NULL;
     int no_prove = 0;
+    int tool_args = 0;
     int json = 0;
     int status;
     int index;
@@ -1062,6 +1064,10 @@ static int cmd_info(int argc, char **argv, int start)
             no_prove = 1;
             continue;
         }
+        if (strcmp(argv[index], "--tool-args") == 0) {
+            tool_args = 1;
+            continue;
+        }
         if (strcmp(argv[index], "--json") == 0) {
             json = 1;
             continue;
@@ -1071,7 +1077,7 @@ static int cmd_info(int argc, char **argv, int start)
     }
     query_options_init(&options);
     options.prove = info_prove_callback;
-    status = kt_cmd_info(&options, no_prove, &out, &err, &error);
+    status = kt_cmd_info(&options, no_prove, tool_args, &out, &err, &error);
     if (json && status <= KT_QUERY_MISS) {
         kt_json_t *object = kt_json_object();
         if (object != NULL) {

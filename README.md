@@ -295,7 +295,10 @@ canonical procedure, accessible ancestor orientations from `~` down to the
 working directory, and the path dictionary. Startup does not require a separate
 agent-side proof sweep. Project proof commands run through agent tooling, never
 inside the startup hook. Direct `kt info` still includes the proof result; consume its
-complete output.
+complete output. A startup adapter can opt into a one-line-per-tool argument
+reference with `kt --lean info --no-prove --tool-args`. It uses the native MCP
+schemas, marks optional keys with `?`, and needs no running MCP client. Default
+startup hooks omit it.
 
 | Harness | Startup | Maintenance |
 | --- | --- | --- |

@@ -149,7 +149,7 @@ int kt_cmd_audit(const kt_query_options_t *options, int local, int global,
  * downward, dictionary, and (when no_prove is false and a prove callback is
  * configured) the proof summary.  Returns the proof runner's result code.
  */
-int kt_cmd_info(const kt_query_options_t *options, int no_prove,
+int kt_cmd_info(const kt_query_options_t *options, int no_prove, int tool_args,
                 kt_strbuf *out, kt_strbuf *err, char **error);
 
 #ifdef __cplusplus

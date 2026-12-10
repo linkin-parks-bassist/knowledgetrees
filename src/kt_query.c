@@ -1,6 +1,7 @@
 /* kt_query.c - in-process read commands for kt and kt-mcp. */
 
 #include "kt_query.h"
+#include "kt_tool_reference.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -4660,7 +4661,7 @@ static int info_show_leaf(kt_query_session *session, kt_leaf_resolver *resolver,
     return 0;
 }
 
-int kt_cmd_info(const kt_query_options_t *options, int no_prove,
+int kt_cmd_info(const kt_query_options_t *options, int no_prove, int tool_args,
                 kt_strbuf *out, kt_strbuf *err, char **error)
 {
     kt_query_session session;
@@ -4819,6 +4820,12 @@ int kt_cmd_info(const kt_query_options_t *options, int no_prove,
     }
     if (dict_impl(&session, NULL, out, error) != 0)
         goto done;
+    if (tool_args && (kt_strbuf_append_char(out, '\n') != 0 ||
+                      kt_append_tool_reference(out) != 0 ||
+                      kt_strbuf_append_char(out, '\n') != 0)) {
+        query_error(error, "kt: cannot render tool signatures");
+        goto done;
+    }
     if (no_prove) {
         status = KT_QUERY_OK;
         goto done;

@@ -115,11 +115,27 @@ def main():
             assert "identity-owned access" in guidance and "actor policy" in guidance
         instructions = initialized["result"]["instructions"]
         assert "Tool signatures (" in instructions
+        def startup(*args):
+            return subprocess.check_output([KT, "--lean", "info", *args], cwd=project, env=env, text=True)
+
+        plain = startup("--no-prove")
+        guide = instructions[instructions.index("Tool signatures ("):]
+        assert "Tool signatures (" not in plain
+        expanded = startup("--no-prove", "--tool-args")
+        assert expanded == plain + "\n" + guide + "\n"
+        assert json.loads(startup("--tool-args", "--json", "--no-prove"))["text"] == expanded
+        proved = startup("--tool-args")
+        assert proved.index(guide) < proved.index("=== kt prove")
+        assert len(guide.splitlines()) == len(listed) + 1
         for name, definition in listed.items():
             line = next((entry for entry in instructions.splitlines() if entry.startswith(f"- {name}(")), None)
             assert line is not None, f"missing signature for {name}"
-            for prop in definition["inputSchema"]["properties"]:
-                assert prop in line, f"missing property {prop} in signature for {name}: {line}"
+            schema = definition["inputSchema"]
+            keys = line.split("(", 1)[1].split(")", 1)[0].strip("{}")
+            assert set(keys.split(", ") if keys else []) == {
+                key if key in schema.get("required", []) else key + "?"
+                for key in schema["properties"]
+            }
         assert "key is terms, not query" in instructions and "key is pattern, not query" in instructions
         assert "question is natural language" in instructions
         assert "direct, unambiguous instruction" in listed["access_confirm"]["description"]

@@ -1,9 +1,11 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:39+11:00"
+revised_at: "2026-12-10T03:34:46+00:00"
 ---
 
 Claude Code and Codex SessionStart, OpenCode system-context startup, and Copilot CLI sessionStart run `kt --lean info --no-prove` in the exact working directory. They inject the complete proof-free output: canonical global procedure, every accessible ancestor orientation from `~` down to the working directory in descending order, and dictionary. Access is evaluated from the working directory; inaccessible ancestor trees are skipped, and presenting an ancestor does not add it to lookup.
+
+For a portable startup with compact tool hints, run `kt --lean info --no-prove --tool-args`. After the dictionary, kt lists each native MCP tool’s accepted keys on one line, marking optional keys with `?`. Default hooks do not request the extra section.
 
 Startup does not require a separate agent-side proof sweep. Direct `kt info` already includes its proof result. Project proof commands never execute inside the startup hook. The hook itself remains bounded even when proofs are slow, interactive, or unsafe.
 

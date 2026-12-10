@@ -20,6 +20,7 @@
 #include "kt_leaf.h"
 #include "kt_mutate.h"
 #include "kt_query.h"
+#include "kt_tool_reference.h"
 #include "kt_util.h"
 
 #include <ctype.h>
@@ -2490,32 +2491,28 @@ fail:
     return NULL;
 }
 
+int kt_append_tool_reference(kt_strbuf *out)
+{
+    size_t index;
+
+    if (g_tools == NULL)
+        g_tools = build_tools();
+    if (g_tools == NULL || kt_strbuf_append(out,
+            "Tool signatures (unmarked keys required; ? = optional; address = root-qualified kt address, not a filesystem path):") != 0)
+        return -1;
+    for (index = 0; index < g_signatures_length; index++)
+        if (kt_strbuf_appendf(out, "\n- %s", g_signatures[index].signature) != 0)
+            return -1;
+    return 0;
+}
+
 static int build_instructions(void)
 {
     kt_strbuf buffer = KT_STRBUF_INIT;
-    size_t index;
-
     if (kt_strbuf_append(&buffer, BASE_INSTRUCTIONS) != 0 ||
-            kt_strbuf_append(&buffer,
-                "\n\nTool signatures (use these exact object keys even when a harness omits MCP schemas; ? = optional):\n") != 0)
+            kt_strbuf_append(&buffer, "\n\n") != 0 ||
+            kt_append_tool_reference(&buffer) != 0)
         goto fail;
-    {
-        int first = 1;
-        for (index = 0; index < 23; index++) {
-            kt_json_t *tool = kt_json_array_get(g_tools, index);
-            const char *name;
-            if (tool == NULL)
-                break;
-            name = kt_json_get_string(tool, "name");
-            if (name == NULL)
-                continue;
-            if (!first && kt_strbuf_append_char(&buffer, '\n') != 0)
-                goto fail;
-            if (kt_strbuf_appendf(&buffer, "- %s", signature_for(name)) != 0)
-                goto fail;
-            first = 0;
-        }
-    }
     g_instructions = kt_strbuf_detach(&buffer);
     return g_instructions != NULL ? 0 : -1;
 
@@ -3349,7 +3346,7 @@ static int tool_info(kt_json_t *arguments, tool_outcome *outcome,
 
     (void)arguments;
     options.prove = info_prove_callback;
-    status = kt_cmd_info(&options, 0, &out, &err, &api_error);
+    status = kt_cmd_info(&options, 0, 0, &out, &err, &api_error);
     if (finish_text(&out, &err, status, &api_error, "kt info",
                     &outcome->text, error) != 0) {
         kt_strbuf_free(&out);

@@ -33,7 +33,9 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   never pipe it through `head`, `tail`, a pager, a filter, or any command that
   truncates or partially captures it. Direct initialization is incomplete unless
   the final proof summary is displayed. `kt info --no-prove` omits proof execution for startup-context
-  adapters. Startup requires no separate agent-side proof sweep; consume an existing
+  adapters. Add `--tool-args` for one MCP signature per tool (`?` marks optional
+  keys); the default output and startup hooks omit this section.
+  Startup requires no separate agent-side proof sweep; consume an existing
   `kt info` proof result without repeating it.
 - Dictionary: `kt dict` prints every useful segment occurring in the final two positions of leaf paths across all
   accessible roots on one sorted, comma-separated line. It reads path names, not
