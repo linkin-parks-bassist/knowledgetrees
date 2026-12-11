@@ -456,6 +456,11 @@ def main():
         assert not error
         error, text = tool("prove", scope="local", stamp=True)
         assert not error
+        bad = project / ".knowledge" / "diagnostic.md"
+        bad.write_text("Failure fixture.\n\nProof:\n\n```sh\necho MCP_CAUSE >&2\nexit 17\n```\n")
+        error, text = tool("prove", scope="local", tokens=["diagnostic"], stamp=False)
+        assert not error and "local:diagnostic.md line=" in text and "exit 17; stderr tail: MCP_CAUSE" in text
+        bad.unlink()
         error, text = tool("undo", address=address)
         assert not error and "Line two." in leaf.read_text(), "a status stamp is not a change to the answer, so undo still works"
         error, text = tool("rewrite", address=address, revision=latest(), answer="Line one.\nSecond.\nLine three.\n")

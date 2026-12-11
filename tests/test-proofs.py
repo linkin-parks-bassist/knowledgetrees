@@ -12,13 +12,32 @@ TOOLS = Path(__file__).resolve().parents[1] / "tools"
 COMMAND = [str(TOOLS / "kt"), "prove"]
 
 
-def run(root, *arguments, expected=0):
+def run(root, *arguments, expected=0, environment=None):
     result = subprocess.run([*COMMAND, "--root", str(root), *arguments],
                             capture_output=True, text=True, cwd=root.parent,
-                            env={**os.environ, "KT_CONFIG": str(root.parent / "access.json")})
+                            env={**os.environ, **(environment or {}), "KT_CONFIG": str(root.parent / "access.json")})
     assert result.returncode == expected, (result.stdout, result.stderr)
     return result
 
+
+with tempfile.TemporaryDirectory(prefix="proof-shell-test-") as temporary:
+    root = Path(temporary) / ".knowledge"
+    root.mkdir()
+    startup = root.parent / "startup"
+    startup.write_text('echo "unexpected shell startup" >&2; exit 19\n')
+    leaf = root / "shell.md"
+    leaf.write_text("Strict shell fixture.\n\nProof:\n\n```bash\n[[ $- == *u* && $- == *e* && -o pipefail && ! -o noclobber ]]\n"
+                    "test \"$PROJECT_SETTING\" = kept\nbash -c 'true'\n```\n")
+    run(root, "--no-stamp", environment={"BASH_ENV": str(startup), "PROJECT_SETTING": "kept",
+                                         "SHELLOPTS": "noclobber"})
+    leaf.write_text("Diagnostic fixture.\n\nProof:\n\n```python\nimport sys\nprint('STDOUT_ONLY')\n"
+                    "print('EARLY_MARKER' + 'X' * 3000, file=sys.stderr)\n"
+                    "print('FINAL_CAUSE', file=sys.stderr)\nsys.exit(17)\n```\n")
+    failure = run(root, "--no-stamp", expected=1)
+    assert "local:shell.md" in failure.stderr and "exit 17" in failure.stderr
+    assert "FINAL_CAUSE" in failure.stderr and len(failure.stderr) < 1500
+    assert "STDOUT_ONLY" not in failure.stderr and "EARLY_MARKER" not in failure.stderr
+    assert "FINAL_CAUSE" not in failure.stdout
 
 with tempfile.TemporaryDirectory(prefix="proof-marker-test-") as temporary:
     root = Path(temporary) / ".knowledge"

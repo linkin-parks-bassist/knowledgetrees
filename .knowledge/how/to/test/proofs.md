@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-10-04T03:35:26+11:00"
+revised_at: "2026-12-11T07:26:51+00:00"
 ---
 
 Run `python3 -B tests/test-proofs.py`. It checks that every executable predicate
@@ -12,6 +12,8 @@ transitions, unchanged manual `checked_at`, sticky brown behavior, independent
 clearance, fully read-only `--no-stamp`, proof-free leaves, malformed decorated
 markers, flat skill metadata, preserved hardlink identity, and the absence of
 steady-state file churn.
+
+The shell fixture supplies a failing `BASH_ENV` and inherited shell options. A Bash proof and its child run without that startup file while retaining strict mode and a project variable. A failing Python fixture verifies the bounded stderr tail in the default text report without leaking stdout into the summary.
 
 Recurring-expiry fixtures derive their timestamps from the current UTC time:
 the green fixture is checked now and the expired fixture three weeks earlier.

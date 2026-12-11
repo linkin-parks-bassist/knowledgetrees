@@ -38,7 +38,9 @@ Proofs:  1 total ·  1 valid · 0 failed · SUCCESS
 
 The proof result is `FAIL` when a leaf is brown or a proof fails. Counts are padded
 to the widest value in each corresponding column; the result starts under the
-brown count. Brown leaf paths are printed to standard error;
+brown count. Standard error identifies brown leaves. For each failed command the
+default text report gives its address, proof line, exit or signal, and the last
+five lines of stderr (up to 1,024 bytes);
 yellow paths are shown on leaf read. Yellow is a warning and does not by itself
 change the zero exit status. Brown means the tree is busted: the command returns 1. Use `-v`
 or `--verbose` when diagnostic output is needed; verbose mode additionally lists
@@ -50,6 +52,9 @@ The verifier runs only scripts explicitly introduced by
 structure, or proof failures as failure. A semantic filter matching no
 leaves succeeds as an empty check. Proofs run from the directory containing
 `.knowledge`, with a 30-second default timeout for each individual proof (`--timeout`).
+The runner removes `BASH_ENV`, `ENV`, `SHELLOPTS`, and `BASHOPTS` from the child
+environment. Bash runs with `--noprofile --norc -euo pipefail`; project variables
+and `PATH` remain available. A predicate can still explicitly source a file.
 A proof that outlives it has neither passed nor failed: its leaf becomes yellow
 (unverified) rather than brown, unless another of its proofs fails, and the summary
 counts it as timed out and reports `INCOMPLETE`. Split a slow proof into several

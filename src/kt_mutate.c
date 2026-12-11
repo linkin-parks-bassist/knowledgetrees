@@ -3662,7 +3662,7 @@ static int run_proof(const char *command, const char *script,
                      const char *directory, double timeout,
                      kt_proof_result *result)
 {
-    const char *arguments[6];
+    const char *arguments[8];
     int out_pipe[2];
     int err_pipe[2];
     int active[2];
@@ -3678,11 +3678,13 @@ static int run_proof(const char *command, const char *script,
     memset(result, 0, sizeof(*result));
     if (strcmp(command, "bash") == 0) {
         arguments[0] = "bash";
-        arguments[1] = "-euo";
-        arguments[2] = "pipefail";
-        arguments[3] = "-c";
-        arguments[4] = script;
-        arguments[5] = NULL;
+        arguments[1] = "--noprofile";
+        arguments[2] = "--norc";
+        arguments[3] = "-euo";
+        arguments[4] = "pipefail";
+        arguments[5] = "-c";
+        arguments[6] = script;
+        arguments[7] = NULL;
     } else if (strcmp(command, "sh") == 0) {
         arguments[0] = "sh";
         arguments[1] = "-eu";
@@ -3721,6 +3723,12 @@ static int run_proof(const char *command, const char *script,
         close(err_pipe[1]);
         if (chdir(directory) != 0)
             _exit(127);
+        /* --norc does not disable BASH_ENV in noninteractive shells.
+         * Apply to descendants too, including shells started by Python. */
+        unsetenv("BASH_ENV");
+        unsetenv("ENV");
+        unsetenv("SHELLOPTS");
+        unsetenv("BASHOPTS");
         execvp(arguments[0], (char *const *)arguments);
         _exit(127);
     }
@@ -3873,6 +3881,34 @@ static int all_whitespace(const char *text)
             return 0;
     }
     return 1;
+}
+
+/* Keep the final exception or assertion even after a long traceback. */
+static void proof_failure_diagnostic(kt_strbuf *out, const char *identity,
+                                     const char *relative, size_t line,
+                                     const kt_proof_result *result)
+{
+    const char *text = result->stderr_text;
+    size_t end = text ? strlen(text) : 0;
+    size_t start;
+    unsigned lines = 1;
+
+    while (end && isspace((unsigned char)text[end - 1]))
+        end--;
+    start = end;
+    while (start && end - start < 1024) {
+        if (text[start - 1] == '\n' && ++lines > 5)
+            break;
+        start--;
+    }
+    while (start < end && ((unsigned char)text[start] & 0xc0) == 0x80)
+        start++;
+    (void)kt_strbuf_appendf(out, "proof %s:%s line=%zu %s", identity,
+                            relative, line, result->detail);
+    if (start < end)
+        (void)kt_strbuf_appendf(out, "; stderr tail: %.*s", (int)(end - start),
+                                text + start);
+    (void)kt_strbuf_append_char(out, '\n');
 }
 
 /* write_lifecycle_status(): rewrite status in place, preserving hardlinks. */
@@ -4149,7 +4185,7 @@ static int verify_proofs(const kt_context *context, const char *root,
                          const char *const *tokens, size_t token_count,
                          const char *only, double timeout, int verbose,
                          int no_stamp, int raise_ok, kt_strbuf *out,
-                         kt_verify_result *result)
+                         kt_verify_result *result, kt_strbuf *diagnostics)
 {
     kt_tree_list leaves;
     kt_tree_list others;
@@ -4207,7 +4243,8 @@ static int verify_proofs(const kt_context *context, const char *root,
         goto done;
     }
     proof_directory = kt_path_dirname(root);
-    if (proof_directory == NULL) {
+    identity = kt_root_identity(root, NULL);
+    if (proof_directory == NULL || identity == NULL) {
         result_code = failf(out, KT_EXIT_ERROR, "out of memory");
         goto done;
     }
@@ -4379,6 +4416,9 @@ static int verify_proofs(const kt_context *context, const char *root,
                 result->failed++;
                 leaf_falsified = 1;
                 any_failed = 1;
+                if (diagnostics != NULL)
+                    proof_failure_diagnostic(diagnostics, identity, relative,
+                        proofs.items[proof_index].line, &proof_result);
                 if (verbose) {
                     (void)kt_strbuf_appendf(out,
                         "  FAIL line=%zu language=%s %s\n",
@@ -4470,11 +4510,6 @@ leaf_cleanup:
         (void)kt_strbuf_appendf(out,
             "SUMMARY root=%s leaves=%zu proofs=%zu failures=%zu\n",
             root, selected_count, result->proof_count, result->failed);
-    identity = kt_root_identity(root, NULL);
-    if (identity == NULL) {
-        result_code = failf(out, KT_EXIT_ERROR, "out of memory");
-        goto done;
-    }
     for (index = 0; index < non_green.len; index++) {
         kt_strbuf address = KT_STRBUF_INIT;
         (void)kt_strbuf_append(&address, identity);
@@ -4647,7 +4682,7 @@ int kt_cmd_renew(const kt_renew_request *request, kt_strbuf *out)
             goto done;
         }
         status = verify_proofs(&context, owner.path, NULL, 0, relative, 30.0,
-                               0, 0, 1, out, &verification);
+                               0, 0, 1, out, &verification, NULL);
         if (status > 1) {
             verify_result_free(&verification);
             free(relative);
@@ -4900,7 +4935,8 @@ int kt_cmd_prove_streams(const kt_prove_request *request, kt_strbuf *out,
                                (const char *const *)token_vector.items,
                                token_vector.len, NULL,
                                timeout, request->json ? 0 : request->verbose,
-                               request->no_stamp, 0, out, &current);
+                               request->no_stamp, 0, out, &current,
+                               request->json || request->verbose ? NULL : diagnostics);
         if (result > 1) {
             verify_result_free(&current);
             goto done;

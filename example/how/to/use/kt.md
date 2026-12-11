@@ -83,7 +83,7 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   global knowledge; `--root ROOT` selects another exact accessible tree. Exit 0
   means no selected leaf is brown; `--verbose` supplies diagnostics. Optional filters are separate
   semantic components, e.g. `kt prove --root .knowledge --no-stamp how to use`;
-  every run reports green/yellow/brown totals and prints brown addresses only.
+  the default report shows state totals, brown addresses and a bounded stderr tail for each failing command.
   Normal evaluation writes only leaf lifecycle `status` in front matter; proof
   markers remain exactly `Proof:` and carry no outcome or timestamp. A writing run
   silently migrates legacy `(verified|falsified at …)` markers to `Proof:` without
