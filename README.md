@@ -403,6 +403,11 @@ kt grants
 kt access shared revoke --scope project
 ```
 
+Register the tree itself. Proofs run from its parent directory, regardless of
+where you invoke `kt`. When a sweep selects both a project directory and its
+`.knowledge` tree, kt warns and skips the project entry. Selecting just that
+project directory for proofs reports a scope error.
+
 The terminal prompts for access changes. A user can inspect/reset bypass with
 `kt permissions` / `kt permissions --reset`, or enable it with
 `kt --dangerously-skip-permissions`. It bypasses ordinary ask/deny, preserves

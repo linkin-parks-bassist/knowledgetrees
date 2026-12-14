@@ -3885,7 +3885,7 @@ static int all_whitespace(const char *text)
 
 /* Keep the final exception or assertion even after a long traceback. */
 static void proof_failure_diagnostic(kt_strbuf *out, const char *identity,
-                                     const char *relative, size_t line,
+                                     const char *relative, size_t line, const char *cwd,
                                      const kt_proof_result *result)
 {
     const char *text = result->stderr_text;
@@ -3903,8 +3903,8 @@ static void proof_failure_diagnostic(kt_strbuf *out, const char *identity,
     }
     while (start < end && ((unsigned char)text[start] & 0xc0) == 0x80)
         start++;
-    (void)kt_strbuf_appendf(out, "proof %s:%s line=%zu %s", identity,
-                            relative, line, result->detail);
+    (void)kt_strbuf_appendf(out, "proof %s:%s line=%zu cwd=%s %s", identity,
+                            relative, line, cwd, result->detail);
     if (start < end)
         (void)kt_strbuf_appendf(out, "; stderr tail: %.*s", (int)(end - start),
                                 text + start);
@@ -4418,13 +4418,13 @@ static int verify_proofs(const kt_context *context, const char *root,
                 any_failed = 1;
                 if (diagnostics != NULL)
                     proof_failure_diagnostic(diagnostics, identity, relative,
-                        proofs.items[proof_index].line, &proof_result);
+                        proofs.items[proof_index].line, proof_directory, &proof_result);
                 if (verbose) {
                     (void)kt_strbuf_appendf(out,
-                        "  FAIL line=%zu language=%s %s\n",
+                        "  FAIL line=%zu language=%s %s cwd=%s\n",
                         proofs.items[proof_index].line,
                         proofs.items[proof_index].command,
-                        proof_result.detail);
+                        proof_result.detail, proof_directory);
                     {
                         char *stdout_clipped = clipped(
                             proof_result.stdout_text);
@@ -4930,8 +4930,33 @@ int kt_cmd_prove_streams(const kt_prove_request *request, kt_strbuf *out,
 
     for (index = 0; index < roots.count; index++) {
         kt_verify_result current;
+        const char *path = roots.items[index].path;
+        char *tree = kt_local_root(path);
 
-        result = verify_proofs(&context, roots.items[index].path,
+        /* A project registered alongside its tree would otherwise stamp
+         * repository Markdown and execute nested proofs from its parent.
+         * Never infer authorization for a child from the parent entry. */
+        if (tree == NULL) {
+            result = failf(diagnostics, KT_EXIT_ERROR, "out of memory");
+            goto done;
+        }
+        if (strcmp(tree, path) != 0 && kt_path_is_dir(tree)) {
+            size_t child;
+            for (child = 0; child < roots.count; child++)
+                if (strcmp(roots.items[child].path, tree) == 0)
+                    break;
+            free(tree);
+            if (child == roots.count) {
+                result = failf(diagnostics, KT_EXIT_ERROR,
+                    "kt: %s is a project directory; select its .knowledge root for proofs", path);
+                goto done;
+            }
+            (void)kt_strbuf_appendf(diagnostics,
+                "kt: skipping project directory %s; its .knowledge root is already selected\n", path);
+            continue;
+        }
+        free(tree);
+        result = verify_proofs(&context, path,
                                (const char *const *)token_vector.items,
                                token_vector.len, NULL,
                                timeout, request->json ? 0 : request->verbose,

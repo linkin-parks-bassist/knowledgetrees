@@ -17,6 +17,10 @@ Before installation, use `tools/kt prove` from the checkout. Root access checks
 apply before proof execution, including restrictions on registered nested trees.
 `kt prove --help` lists verification options without requiring root access.
 
+Select the tree itself, not its containing project. If a sweep selects both a
+project directory and its `.knowledge` tree, kt warns and checks only the tree.
+Selecting the project alone reports a scope error before walking that directory.
+This prevents stamping repository Markdown or running proofs from the project's parent.
 
 Each positional token must match an exact directory component or filename stem;
 multiple tokens select their disjunction. Use `--local` for the exact current-directory tree, `--global` for the global
@@ -39,7 +43,7 @@ Proofs:  1 total ·  1 valid · 0 failed · SUCCESS
 The proof result is `FAIL` when a leaf is brown or a proof fails. Counts are padded
 to the widest value in each corresponding column; the result starts under the
 brown count. Standard error identifies brown leaves. For each failed command the
-default text report gives its address, proof line, exit or signal, and the last
+default text report gives its address, proof line, working directory, exit or signal, and the last
 five lines of stderr (up to 1,024 bytes);
 yellow paths are shown on leaf read. Yellow is a warning and does not by itself
 change the zero exit status. Brown means the tree is busted: the command returns 1. Use `-v`

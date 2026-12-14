@@ -2,6 +2,7 @@
 """Integration checks for timeless proof markers and leaf lifecycle status."""
 
 import hashlib
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,6 +21,31 @@ def run(root, *arguments, expected=0, environment=None):
     return result
 
 
+with tempfile.TemporaryDirectory(prefix="proof-duplicate-test-") as temporary:
+    base = Path(temporary)
+    caller = base / "caller"
+    caller.mkdir()
+    project = base / "repo"
+    tree = project / ".knowledge"
+    tree.mkdir(parents=True)
+    readme = project / "README.md"
+    readme.write_text("Repository documentation.\n")
+    (project / "source.c").touch()
+    (tree / "owner.md").write_text("Run from the owning project.\n\nProof:\n\n```bash\n"
+                                  "test -f source.c\necho ok >> runs\n```\n")
+    registry = base / "registry.json"
+    registry.write_text(json.dumps({"roots": {
+        "repo": {"path": str(project), "access": "allow"},
+        "tree": {"path": str(tree), "access": "allow"}}}))
+    env = {**os.environ, "KT_CONFIG": str(registry), "KT_GLOBAL_ROOT": str(tree)}
+    result = subprocess.run(COMMAND, cwd=caller, env=env, capture_output=True, text=True)
+    assert result.returncode == 0 and "skipping project directory" in result.stderr, result
+    assert (project / "runs").read_text() == "ok\n"
+    result = subprocess.run([*COMMAND, "--root", project], cwd=caller, env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and "select its .knowledge" in result.stderr, result
+    assert readme.read_text() == "Repository documentation.\n"
+    assert (project / "runs").read_text() == "ok\n"
+
 with tempfile.TemporaryDirectory(prefix="proof-shell-test-") as temporary:
     root = Path(temporary) / ".knowledge"
     root.mkdir()
@@ -35,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix="proof-shell-test-") as temporary:
                     "print('FINAL_CAUSE', file=sys.stderr)\nsys.exit(17)\n```\n")
     failure = run(root, "--no-stamp", expected=1)
     assert "local:shell.md" in failure.stderr and "exit 17" in failure.stderr
+    assert f"cwd={root.parent}" in failure.stderr
     assert "FINAL_CAUSE" in failure.stderr and len(failure.stderr) < 1500
     assert "STDOUT_ONLY" not in failure.stderr and "EARLY_MARKER" not in failure.stderr
     assert "FINAL_CAUSE" not in failure.stdout
