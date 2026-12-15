@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Standalone revision-checked rewrite, hardlinks, review/proof invalidation."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from threading import Barrier
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
 
@@ -212,14 +214,33 @@ true
         digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
         assert "1 of 3" in grow(digest, 2501, expected=5).stderr
         grow(digest, 1000)
-        # Concurrent callers serialize their counters under the leaf lock.
+        # Both names share one bounce cycle and one winning revision. Distinct
+        # proposals let us verify the winner without assuming scheduling order.
         digest = seed(1000)
-        callers = [subprocess.Popen([str(SCRIPT), "rewrite", "project:long.md",
-                                     digest, words(1001)], cwd=base, env=env, text=True,
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(3)]
-        results = [(caller.communicate(), caller.returncode) for caller in callers]
-        assert sorted(code for _, code in results) == [0, 5, 5], results
-        assert len(body(long_leaf.read_text()).split()) == 1001
+        candidates = [words(1001, f"writer-{i}") for i in range(6)]
+        start = Barrier(len(candidates), timeout=10)
+
+        def compete(i):
+            address = "project:long-alias.md" if i % 2 else "project:long.md"
+            start.wait()
+            return subprocess.run([str(SCRIPT), "rewrite", address, digest,
+                                   candidates[i], "--print-revision"], cwd=base,
+                                  env=env, text=True, capture_output=True, timeout=10)
+
+        with ThreadPoolExecutor(max_workers=len(candidates)) as pool:
+            results = list(pool.map(compete, range(len(candidates))))
+        codes = [r.returncode for r in results]
+        diagnostics = [(r.returncode, r.stdout, r.stderr) for r in results]
+        assert sorted(codes) == [0, 4, 4, 4, 5, 5], diagnostics
+        for attempt in ("1 of 2", "2 of 2"):
+            assert any(r.returncode == 5 and attempt in r.stderr for r in results), diagnostics
+        assert all(not r.stdout for r in results if r.returncode), diagnostics
+        winner = codes.index(0)
+        assert long_leaf.samefile(root / "long-alias.md")
+        assert body(long_leaf.read_text()) == candidates[winner]
+        committed = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
+        assert results[winner].stdout == f"Revision: {committed}\n", diagnostics
+        assert "1 of 2" in grow(committed, 1002, expected=5).stderr
         # Symlink aliases cannot be used for mutation; denied roots stay denied.
         (root / "alias.md").symlink_to(bare)
         run("rewrite", "project:alias.md", fresh, "body", expected=2)
