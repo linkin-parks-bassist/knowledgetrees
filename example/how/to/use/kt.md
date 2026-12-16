@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-02T09:41:45+00:00"
+revised_at: "2026-12-16T22:13:42+00:00"
 ---
 
 This is the shell reference for `kt`. When you have the `knowledgetrees.*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
@@ -108,8 +108,11 @@ Accuracy and preservation remain explicit agent obligations; a turn-end hook onl
   Growth beyond 500 body words exits 5 once; beyond 1,000 twice; beyond 2,000 three times. Rejections preserve the answer and hash; where possible, move atomic portions into referenced new leaves; see `what/determines/the/right/size/of/a/knowledge/leaf.md`. A short or shorter answer passes immediately; otherwise next changed answer may pass after the bounded rejections. Counters persist across calls; previews and no-ops consume no bounces. `--force` skips these rejections for scripts copying generated leaves from a source of truth; it is CLI-only. See `how/to/rewrite/a/knowledge/leaf.md` for storage and counting details.
 - Renew: `kt renew ADDRESS HASH` (tool `knowledgetrees.renew`) records `checked_at` for the complete
   answer read at HASH, clears any brown, then re-runs that leaf's own proofs and leaves it green; exit 1 means a proof failed and it is brown. It is the only manual way to raise a status.
-- Help: `kt COMMAND --help` describes options for that command. Options do not
-  automatically transfer between commands. `kt open` takes an address, not `--root`.
+- Help: `kt help` prints the command list; `kt help COMMAND` and
+  `kt COMMAND --help` describe options for that command. Options do not
+  automatically transfer between commands, and `--` ends option parsing so
+  `-h`/`--help` or other option-like positional values after it are literal
+  (for example `kt grep -- -h`). `kt open` takes an address, not `--root`.
 
 Preserve exit status when diagnosing failures: use `--limit` for searches instead
 of `| head`; a pipeline normally returns the final command's status. In a batch,

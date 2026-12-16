@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-16T02:03:18+00:00"
+revised_at: "2026-12-16T22:14:02+00:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -21,7 +21,7 @@ Green, yellow, and brown describe verification lifecycle only. Brown is a priori
 
 ## CLI and retrieval
 
-The CLI is the semantic spine for discovery, access, lookup, exact whole reads, ranked search, grep, dictionary, add, complete rewrite, undo, renew, remove, move, combine, init, registration, proof, status, audit, and permissions. `kt add` is the sole creation command; the archival `capture` alias is absent. A miss requires establishing whether an owner exists, then advancing it or adding an investigated current answer before unrelated work.
+The CLI is the semantic spine for discovery, access, lookup, whole reads, ranked search, grep, dictionary, add, rewrite, undo, renew, remove, move, combine, init, registration, proof, status, audit, permissions, and help. `kt add` is the sole creation command; the archival `capture` alias is absent. A miss requires establishing whether an owner exists, then advancing it or adding an investigated current answer before unrelated work.
 
 Every mutation honors canonical root identity, access policy, revision locking, and force-private. `kt init` creates a neutral six-branch tree and orientation; `--project` also creates empty spec and plan leaves. Direct `kt info` prints the canonical procedure, accessible ancestor orientations, dictionary, and proof summary without turning ancestors into lookup roots. `kt info --no-prove` supplies the same startup knowledge without executing proof commands.
 

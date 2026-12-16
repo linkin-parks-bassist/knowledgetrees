@@ -89,6 +89,13 @@ def main():
                                cwd=project, env=env, input="Multiline\nanswer.\n", text=True, capture_output=True)
         assert piped.returncode == 0, piped.stderr
         assert (local / "how/to/pipe.md").read_text().endswith("Multiline\nanswer.\n")
+        run("add", "--local", "--", "what is literal help", "--help")
+        literal_help = run("open", "--raw", "local:what/is/literal/help.md")
+        assert literal_help.endswith("\n--help\n") and "usage:" not in literal_help
+        not_help = subprocess.run([str(SCRIPT), "open", "--", "--help"], cwd=project, env=env,
+                                  text=True, capture_output=True)
+        assert not_help.returncode == 2 and "no such leaf" in not_help.stderr \
+            and "usage:" not in not_help.stdout, (not_help.stdout, not_help.stderr)
         result = run("find", "how to add knowledge leaves")
         assert result.index("local:" + leaf) < result.index("global:" + leaf)
         assert "\tgreen\t" in result
@@ -165,6 +172,25 @@ def main():
         typo = subprocess.run([str(SCRIPT), "proof"], cwd=project, env=env,
                               text=True, capture_output=True)
         assert typo.returncode == 2 and "Did you mean" in typo.stderr and "'prove'" in typo.stderr, typo.stderr
+        undo_typo = subprocess.run([str(SCRIPT), "und"], cwd=project, env=env,
+                                   text=True, capture_output=True)
+        assert undo_typo.returncode == 2 and "'undo'" in undo_typo.stderr, undo_typo.stderr
+        help_text = run("--help")
+        assert "undo" in help_text and "help" in help_text
+        assert run("help") == help_text
+        assert run("help", "rewrite") == run("rewrite", "--help")
+        rewrite_help = run("help", "rewrite")
+        assert all(option in rewrite_help for option in
+                   ("--expires-at", "--expires-every", "--no-expiry",
+                    "--verifiable", "--no-verifiable"))
+        add_help = run("help", "add")
+        assert all(option in add_help for option in
+                   ("--blocker", "--next-check", "--expires-at", "--json"))
+        assert run("help", "read") == run("open", "--help")
+        unknown_help = subprocess.run([str(SCRIPT), "help", "rewrit"], cwd=project, env=env,
+                                      text=True, capture_output=True)
+        assert unknown_help.returncode == 2 and "unknown command" in unknown_help.stderr \
+            and "'rewrite'" in unknown_help.stderr, unknown_help.stderr
         assert run("open", "global:" + leaf) == content
         assert run("open", leaf).startswith("---")
         assert "Project: answer" in run("open", "project:" + leaf)

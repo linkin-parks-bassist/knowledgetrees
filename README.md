@@ -435,7 +435,10 @@ kt audit --local
 
 Whole reads and exact question hits print the complete leaf on stdout and its
 `Revision: HASH` on stderr. `--lean` hides metadata; `--pretty` expands search
-presentation. Ranked excerpts are selectors only. Search is lexical, and empty
+presentation. `kt help` lists commands and `kt help COMMAND` (or
+`kt COMMAND --help`) describes a command's options. `--` ends option parsing, so
+option-like values after it are literal (for example `kt grep -- --help`).
+Ranked excerpts are selectors only. Search is lexical, and empty
 or weak-only results exit 1. Proof runs always print leaf/proof summaries; exit 0
 means no selected leaf is brown, even if yellow leaves remain. Explicit proof
 roots must be approved knowledge-tree directories, not their containing projects.

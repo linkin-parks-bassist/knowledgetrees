@@ -63,6 +63,15 @@ def main():
         kt("grep", "-E", "(", expected=2)
         kt("grep", "--limit", "0", "x", expected=2)
         assert "no_matches" in kt("grep", "--", "-flag", expected=1), "a leading dash needs -- and is otherwise a usage error"
+        kt("add", "what is help token",
+           "Short flag -h only.\nLong flag --help only.\nPretty flag --pretty only.\n")
+        short_help = kt("grep", "--", "-h")
+        assert "Short flag -h only." in short_help and "usage:" not in short_help
+        long_help = kt("grep", "--", "--help")
+        assert "Long flag --help only." in long_help and "usage:" not in long_help
+        pretty_flag = kt("grep", "--", "--pretty")
+        assert "Pretty flag --pretty only." in pretty_flag and "usage:" not in pretty_flag
+        assert "usage: kt grep" in kt("grep", "-h")
 
         # Policy: an "ask" root is invisible to grep and status until approved.
         assert "SECRETWORD" not in kt("grep", "SECRETWORD", expected=1)

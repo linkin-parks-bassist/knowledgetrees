@@ -1,13 +1,11 @@
 /* kt_cli.c - command-line front end for the C11 kt toolchain.
  *
- * This is the direct counterpart of the argument schema and dispatch in
- * tools/kt (lines ~2818-3112).  The heavy lifting lives in kt_query.c and
- * kt_mutate.c; this file only parses arguments, selects defaults, wires the
- * stdout/stderr split, and implements the access-administration commands that
- * are built directly on the kt_access primitives.
+ * The heavy lifting lives in kt_query.c and kt_mutate.c; this file only parses
+ * arguments, selects defaults, wires the stdout/stderr split, and implements
+ * the access-administration commands that are built directly on the kt_access
+ * primitives.
  *
- * kt_cli_main() returns the process exit status.  It never calls exit(3) and
- * never modifies the reference Python tools.
+ * kt_cli_main() returns the process exit status.  It never calls exit(3).
  */
 
 #include <ctype.h>
@@ -190,6 +188,8 @@ static int contains_help(int argc, char **argv, int start)
 {
     int index;
     for (index = start; index < argc; index++) {
+        if (strcmp(argv[index], "--") == 0)
+            return 0;
         if (is_help(argv[index]))
             return 1;
     }
@@ -370,14 +370,14 @@ static void print_main_help(void)
 {
     fputs(
         "usage: kt [-h] [--pretty] [--lean] [--dangerously-skip-permissions]\n"
-        "          {info,init,find,open,dict,rewrite,renew,rm,mv,combine,add,grep,status,audit,roots,register,access,grants,actor,permissions,prove}\n"
+        "          {info,init,find,open,dict,rewrite,renew,rm,mv,combine,add,grep,status,audit,roots,register,access,grants,actor,permissions,prove,undo,help}\n"
         "          ...\n"
         "\n"
         "Dependency-free knowledge-tree lookup, frontier maintenance, and proof\n"
         "verification.\n"
         "\n"
         "positional arguments:\n"
-        "  {info,init,find,open,dict,rewrite,renew,rm,mv,combine,add,grep,status,audit,roots,register,access,grants,actor,permissions,prove}\n"
+        "  {info,init,find,open,dict,rewrite,renew,rm,mv,combine,add,grep,status,audit,roots,register,access,grants,actor,permissions,prove,undo,help}\n"
         "    info               load startup knowledge and normally prove its local scope\n"
         "    init               create and register a neutral local knowledge tree (ask policy)\n"
         "    find               rank keyword matches across project and global roots\n"
@@ -399,6 +399,8 @@ static void print_main_help(void)
         "    actor              inspect or authorize a named actor across working directories or specific roots\n"
         "    permissions        inspect or persist user permission bypass\n"
         "    prove              check marked proofs: [directory] [tokens] [options]\n"
+        "    undo               restore a caller-recorded previous answer body\n"
+        "    help               show general or command-specific help\n"
         "\n"
         "options:\n"
         "  -h, --help            show this help message and exit\n"
@@ -453,6 +455,7 @@ static const command_help COMMAND_HELP[] = {
       "usage: kt dict [-h] [--json] [roots ...]",
       "print useful final-two leaf-path segments from accessible roots",
       "  roots                 optional root labels or configured root paths\n"
+      "  --roots ROOT          add a root label or path (repeatable)\n"
       "  --json                emit a JSON array of segments\n" },
     { "rewrite",
       "usage: kt rewrite [-h] [--dry-run] [--print-revision] [--force] [--json]\n"
@@ -466,26 +469,35 @@ static const command_help COMMAND_HELP[] = {
       "  --dry-run             show the resulting diff without writing\n"
       "  --print-revision      return the committed Revision hash, including no-ops\n"
       "  --force               skip growth reconsideration (CLI only)\n"
-      "  --json                emit machine-readable output\n" },
+      "  --json                emit machine-readable output\n"
+      "  --expires-at TIME     set a review deadline (clears recurring expiry)\n"
+      "  --expires-every DURATION\n"
+      "                        require review on a recurring schedule (e.g. 14d)\n"
+      "  --no-expiry           clear expiry metadata\n"
+      "  --verifiable          assert complete proof coverage for concrete facts\n"
+      "  --no-verifiable       clear verifiable metadata\n" },
     { "renew",
       "usage: kt renew [-h] [--dry-run] [--json] path hash",
       "confirm the complete leaf is accurate: records checked_at and re-evaluates its status",
       "  path                  existing leaf address\n"
       "  hash                  required SHA-256 revision supplied by the full read\n"
-      "  --dry-run             show the resulting diff without writing\n" },
+      "  --dry-run             show the resulting diff without writing\n"
+      "  --json                emit machine-readable output\n" },
     { "rm",
       "usage: kt rm [-h] --expect EXPECT [--dry-run] [--json] path",
       "remove a leaf",
       "  path                  source leaf address\n"
       "  --expect EXPECT       source SHA-256 from a full leaf read (alias: --revision)\n"
-      "  --dry-run             preview the removal\n" },
+      "  --dry-run             preview the removal\n"
+      "  --json                emit machine-readable output\n" },
     { "mv",
       "usage: kt mv [-h] --expect EXPECT [--dry-run] [--json] path destination",
       "move a leaf without overwriting",
       "  path                  source leaf address\n"
       "  destination           destination Markdown leaf address\n"
       "  --expect EXPECT       source SHA-256 from a full leaf read (alias: --revision)\n"
-      "  --dry-run             preview the move and inline repairs\n" },
+      "  --dry-run             preview the move and inline repairs\n"
+      "  --json                emit machine-readable output\n" },
     { "combine",
       "usage: kt combine [-h] -o OUTPUT [--expect EXPECT] [--dry-run] [--json]\n"
       "                  paths [paths ...]",
@@ -493,7 +505,8 @@ static const command_help COMMAND_HELP[] = {
       "  paths                 source leaf addresses in order\n"
       "  -o, --output OUTPUT   destination Markdown leaf address\n"
       "  --expect EXPECT       destination SHA-256 required when replacing an existing leaf\n"
-      "  --dry-run             preview the combined leaf\n" },
+      "  --dry-run             preview the combined leaf\n"
+      "  --json                emit machine-readable output\n" },
     { "add",
       "usage: kt add [-h] [--global | --local | --project | --root ROOT]\n"
       "              [--dry-run] [--unresolved] [--blocker BLOCKER]\n"
@@ -508,7 +521,17 @@ static const command_help COMMAND_HELP[] = {
       "  --local, --project    write under the current directory's .knowledge\n"
       "  --root ROOT           existing knowledge root\n"
       "  --dry-run             preview path and complete leaf without writing\n"
-      "  --unresolved          mark the answer unresolved (requires --blocker and --next-check)\n" },
+      "  --unresolved          mark the answer unresolved (requires --blocker and --next-check)\n"
+      "  --blocker BLOCKER     what prevents the answer (for --unresolved)\n"
+      "  --next-check NEXT_CHECK\n"
+      "                        next evidence or action to check (for --unresolved)\n"
+      "  --expires-at TIME     set a review deadline (clears recurring expiry)\n"
+      "  --expires-every DURATION\n"
+      "                        require review on a recurring schedule (e.g. 14d)\n"
+      "  --no-expiry           clear expiry metadata\n"
+      "  --verifiable          assert complete proof coverage for concrete facts\n"
+      "  --no-verifiable       clear verifiable metadata\n"
+      "  --json                emit machine-readable output\n" },
     { "grep",
       "usage: kt grep [-h] [-E] [-i] [-l] [-C CONTEXT] [--limit LIMIT] [--json]\n"
       "               pattern",
@@ -519,19 +542,22 @@ static const command_help COMMAND_HELP[] = {
       "  -l, --files-with-matches, --files-only\n"
       "                        print only leaf addresses\n"
       "  -C, --context N       lines of context around each match\n"
-      "  --limit LIMIT         maximum matches (default 50)\n" },
+      "  --limit LIMIT         maximum matches (default 50)\n"
+      "  --json                emit {found, printed, files_only, matches}\n" },
     { "status",
       "usage: kt status [-h] [--local | --global | --root ROOT] [--json]",
       "list non-green leaves with reasons, without running proofs",
       "  --local               scan only the current directory's .knowledge\n"
       "  --global              scan only the global knowledge root\n"
-      "  --root ROOT           scan one accessible knowledge-root label or directory\n" },
+      "  --root ROOT           scan one accessible knowledge-root label or directory\n"
+      "  --json                emit machine-readable output\n" },
     { "audit",
       "usage: kt audit [-h] [--local | --global | --root ROOT] [--json]",
       "flag structurally suspect bodies, excluding core kt operating instructions",
       "  --local               scan only the current directory's .knowledge\n"
       "  --global              scan only the global knowledge root\n"
-      "  --root ROOT           scan one accessible knowledge-root label or directory\n" },
+      "  --root ROOT           scan one accessible knowledge-root label or directory\n"
+      "  --json                emit machine-readable output\n" },
     { "roots",
       "usage: kt roots [-h] [--json]",
       "show root policies without reading their contents",
@@ -552,7 +578,8 @@ static const command_help COMMAND_HELP[] = {
     { "grants",
       "usage: kt grants [-h] [--json] [root]",
       "list each root's effective access and why, including roots whose tree is gone",
-      "  root                  optional root label or absolute path\n" },
+      "  root                  optional root label or absolute path\n"
+      "  --json                emit machine-readable output\n" },
     { "actor",
       "usage: kt actor [-h] [--root ROOT]\n"
       "                name [{allow,allow-on-demand,ask,deny,reset}]",
@@ -577,7 +604,8 @@ static const command_help COMMAND_HELP[] = {
       "  --global              check only the global knowledge root\n"
       "  --timeout SECONDS     maximum seconds for each individual proof (default 30)\n"
       "  --no-stamp            check without writing leaf lifecycle status\n"
-      "  -v, --verbose         print selected leaves, proof results, errors, and summary\n" },
+      "  -v, --verbose         print selected leaves, proof results, errors, and summary\n"
+      "  --json                emit machine-readable output\n" },
     { "undo",
       "usage: kt undo [-h] [--revision HASH] [--before FILE] [--dry-run] [--json]\n"
       "               address",
@@ -585,7 +613,8 @@ static const command_help COMMAND_HELP[] = {
       "  address               existing leaf address\n"
       "  --before FILE         previous answer body (use - for stdin); required\n"
       "  --revision HASH       current revision must still match when supplied\n"
-      "  --dry-run             show the resulting diff without writing\n" }
+      "  --dry-run             show the resulting diff without writing\n"
+      "  --json                emit machine-readable output\n" }
 };
 
 static const command_help *find_command_help(const char *name)
@@ -2106,7 +2135,6 @@ static const char *root_policy_text(kt_access_t policy)
 
 static int load_config(kt_access_config_t *config, char **error)
 {
-    kt_access_config_init_empty(config);
     return kt_access_config_load(config, error);
 }
 
@@ -2991,8 +3019,9 @@ static void print_command_suggestion(const char *word)
 {
     static const char *const names[] = {
         "access", "actor", "add", "audit", "combine", "dict", "find",
-        "grants", "grep", "info", "init", "mv", "open", "permissions",
-        "prove", "register", "renew", "rewrite", "rm", "roots", "status"
+        "grants", "grep", "help", "info", "init", "mv", "open", "permissions",
+        "prove", "register", "renew", "rewrite", "rm", "roots", "status",
+        "undo"
     };
     const size_t name_count = sizeof(names) / sizeof(names[0]);
     struct { const char *name; double score; } matches[2];
@@ -3023,6 +3052,38 @@ static void print_command_suggestion(const char *word)
         fprintf(stderr, "%s'%s'", index == 0 ? "" : " or ", matches[index].name);
     }
     fputs("?", stderr);
+}
+
+static int cmd_help(int argc, char **argv, int start)
+{
+    const char *target;
+    const command_help *help;
+
+    if (start >= argc || is_help(argv[start])) {
+        print_main_help();
+        return 0;
+    }
+    target = argv[start];
+    if (argc > start + 1) {
+        return fail_message("unrecognized arguments: %s", argv[start + 1]);
+    }
+    if (strcmp(target, "help") == 0) {
+        print_main_help();
+        return 0;
+    }
+    if (strcmp(target, "read") == 0)
+        target = "open";
+    else if (strcmp(target, "lookup") == 0 ||
+             strcmp(target, "question") == 0 || strcmp(target, "ask") == 0)
+        target = "find";
+    help = find_command_help(target);
+    if (help != NULL)
+        return print_command_help(help->name);
+    fputs("kt: unknown command: ", stderr);
+    fputs(target, stderr);
+    print_command_suggestion(target);
+    fputc('\n', stderr);
+    return 2;
 }
 
 static int is_question_start(const char *word)
@@ -3066,6 +3127,8 @@ static int dispatch(int argc, char **argv)
         print_main_help();
         return 0;
     }
+    if (strcmp(command, "help") == 0)
+        return cmd_help(argc, argv, 2);
     word = first_word(command);
     if (word == NULL)
         return fail_message("out of memory");
