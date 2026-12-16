@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Standalone revision-checked rewrite, hardlinks, review/proof invalidation."""
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import subprocess
 import tempfile
 from threading import Barrier
+import time
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
 
@@ -16,6 +18,47 @@ SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
 def body(text):
     match = re.match(r"\A---\n.*?\n---\n", text, re.S)
     return text[match.end():].lstrip("\n") if match else text
+
+
+def check_replaced_while_waiting(base, root, env):
+    path = root / "waiting.md"
+    alias = root / "retained.md"
+    digest = hashlib.sha256(b"original").hexdigest()
+    for mode, answer, flags in [
+        ("replace", "original", ["--print-revision"]),
+        ("replace", "changed", ["--dry-run"]),
+        ("unlink", "changed", []),
+        ("symlink", "changed", ["--force"]),
+    ]:
+        path.write_text("original")
+        os.link(path, alias)
+        with path.open() as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with subprocess.Popen([str(SCRIPT), "rewrite", "project:waiting.md",
+                                   digest, answer, *flags], cwd=base, env=env,
+                                  text=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE) as writer:
+                try:
+                    # Wait for the writer's open, not a scheduling delay.
+                    deadline = time.monotonic() + 5
+                    while path not in [fd.resolve(strict=False) for fd in
+                                       Path(f"/proc/{writer.pid}/fd").iterdir()]:
+                        assert writer.poll() is None and time.monotonic() < deadline
+                        time.sleep(.005)
+                    path.unlink()
+                    if mode == "replace":
+                        path.write_text("replacement")
+                    elif mode == "symlink":
+                        path.symlink_to(alias)
+                finally:
+                    fcntl.flock(held, fcntl.LOCK_UN)
+                out, err = writer.communicate(timeout=5)
+                assert writer.returncode == 4 and not out, (mode, flags, out, err)
+        assert alias.read_text() == "original"
+        if mode == "replace":
+            assert path.read_text() == "replacement"
+        path.unlink(missing_ok=True)
+        alias.unlink()
 
 
 def main():
@@ -241,6 +284,7 @@ true
         committed = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
         assert results[winner].stdout == f"Revision: {committed}\n", diagnostics
         assert "1 of 2" in grow(committed, 1002, expected=5).stderr
+        check_replaced_while_waiting(base, root, env)
         # Symlink aliases cannot be used for mutation; denied roots stay denied.
         (root / "alias.md").symlink_to(bare)
         run("rewrite", "project:alias.md", fresh, "body", expected=2)

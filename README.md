@@ -449,7 +449,9 @@ kt renew local:how/to/prepare/the/demo.md HASH
 ```
 
 Use the committed revision returned by rewrite for renewal or another rewrite.
-A stale rewrite exits 4 without writing. Omitted lifecycle options preserve
+A stale rewrite exits 4 without writing. If the leaf disappears or is replaced
+while waiting for the lock, even a no-op or preview reports a conflict.
+Omitted lifecycle options preserve
 metadata; `--expires-at`, `--expires-every`, `--no-expiry`, `--verifiable`, and
 `--no-verifiable` change it explicitly. Rewrite preserves hardlinks and does not
 execute proofs or clear sticky falsification. Add refuses an existing owner and

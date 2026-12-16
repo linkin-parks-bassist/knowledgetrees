@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-26T08:23:49+11:00"
+revised_at: "2026-12-16T02:03:09+00:00"
 ---
 
 `knowledgetrees.rewrite` is the only editing method. First read the complete leaf with `knowledgetrees.read` or an exact
@@ -43,10 +43,7 @@ still-valid knowledge and check relevant proofs before reliance. Agent guidance
 carries the accuracy/preservation requirement. A bounced rewrite requires reconsideration and another tool call; rewrites do not inject a separate
 model turn; the separate, rate-limited turn-end maintenance hook may ask for one pass.
 
-The command needs no Git repository and invokes no editor. Revision mismatch exits
-4 and leaves the file untouched; reread and merge concurrent changes. An advisory
-exclusive lock serializes rewrite writers, and a final content/inode check detects
-ordinary intervening edits by non-locking writers. This is not transactional against
+Rewrite needs no Git or editor. Under exclusive lock, even previews and no-ops reject stale revisions and paths removed or replaced while waiting (exit 4, no writes). Reread and merge. This is not transactional against
 arbitrary direct file writes or power loss. In-place writes preserve hardlinks.
 Access policies apply to reading and rewriting; symlink aliases cannot be rewritten.
 
@@ -61,7 +58,6 @@ A brown leaf stays brown, and a yellow leaf yellow, through a rewrite until an i
 review is recorded with `knowledgetrees.renew`, or complete eligible proofs pass on a
 `verifiable: true` leaf.
 
-Evidence: the rewrite integration test uses a standalone non-Git tree and verifies conflict
-refusal, dry-run/no-op behavior, in-place hardlinks, status and check-time preservation, timeless
+`tests/test-rewrite.py` covers standalone conflicts, path replacement during lock contention, previews, no-ops, in-place hardlinks, status and check-time preservation, timeless
 proof-marker preservation, sticky falsification, body-only text, input validation,
 symlink refusal, denied-root behavior, growth severity, persisted counters, hardlink aliases, shrinking replacements, revision resets, forced copies, and bounce-free previews/no-ops/metadata changes. The MCP test shows an answer beginning `--force` is still guarded.

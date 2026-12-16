@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-07T01:03:06+00:00"
+revised_at: "2026-12-16T02:03:18+00:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -9,7 +9,7 @@ The repository ships a public, self-contained knowledge-tree system: `tools/kt`,
 
 A tree is the frontier of relevant knowledge for its scope: current and only current answers, advanced in lockstep with what is known and done. A leaf is an answer, never an event stream. Rewrites recompute the complete answer; the previous body is evidence to reconsider, not a template to append to. Superseded facts, task narration, dated progress, transcripts, and obsolete mechanisms are removed. Git owns chronology. The plan contains only remaining work, next first.
 
-Nonempty leaves use validated flat Markdown front matter. Automated fields are lifecycle status and `revised_at`; optional expiry, `checked_at`, and reviewed `verifiable` metadata follow the documented lifecycle rules. Complete-body rewrites require the SHA-256 revision from a whole read and preserve omitted metadata unless an explicit lifecycle change is requested. Stale revisions fail under the write lock. Successful rewrites return a reusable committed revision.
+Nonempty leaves use validated flat Markdown front matter. Automated fields are lifecycle status and `revised_at`; optional expiry, `checked_at`, and reviewed `verifiable` metadata follow the documented lifecycle rules. Whole-body rewrites require the whole-read SHA-256, preserve omitted metadata and return reusable revisions. Under lock, even previews and no-ops reject stale revisions and replaced paths.
 
 Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count body words excluding metadata; rejections preserve leaf/revision. Remove stale content; preserve valid knowledge. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion; trimming cannot repair mixed scope. Establish destinations with evidence before rewriting the source and repairing links. Reconsider the whole answer before retrying; identical retries show no review. Length signals pressure, not diagnosis.
 

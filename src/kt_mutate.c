@@ -2545,6 +2545,16 @@ static int rewrite_exec(const kt_context *context,
     no_op = request->inherited_status == NULL &&
             strcmp(stripped_replacement, stripped_prior) == 0 &&
             metadata_optionals_equal(&lifecycle.effective, &parts.metadata);
+    /* These early returns bypass the pre-write check. The name may have
+     * changed while we waited for the lock on the original descriptor. */
+    if (no_op || request->dry_run) {
+        status = kt_leaf_snapshot_check(path, &snapshot, stream, NULL,
+            "kt: leaf changed during rewrite; reread and merge", &leaf_error);
+        if (status != KT_LEAF_OK) {
+            result = fail_leaf(out, &leaf_error);
+            goto done;
+        }
+    }
     if (no_op) {
         if (request->json) {
             kt_json_t *object = kt_json_object();

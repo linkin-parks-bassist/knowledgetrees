@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-26T08:23:49+11:00"
+revised_at: "2026-12-16T02:03:09+00:00"
 ---
 
 Agents use `knowledgetrees.rewrite` as the only editing tool: first use `knowledgetrees.read` or an exact lookup, which returns the complete answer plus its `Revision: HASH` and structured unexpanded `source`, then pass that hash with the complete replacement source. Preserve `![[address]]` directives; use `knowledgetrees.read(raw=true)` to edit without expansions. Generated regions cannot be stored. See the distributable `how/to/inline/knowledge/leaves.md`. Neither MCP nor kt has partial leaf reads. Ranked excerpts are selectors, not reads, and supply no hash. The locked CLI rejects stale hashes. There is no partial edit: every change rewrites the whole answer, so its full contents are reconsidered each time. Keep leaves short enough to rewrite whole. The shell command below has the same whole-answer contract.
@@ -31,14 +31,11 @@ in the answer; --dry-run previews the diff without writing. Quote shell argument
 correctly; operating-system argument size limits apply.
 
 By default, shell rewrites and identical no-ops produce no stdout or stderr. With `--print-revision`, they print the committed `Revision: HASH` on stdout; dry runs never print a committed hash. Exit 0
-signals success. Neither old nor new contents are echoed. --dry-run still shows
+signals success. --dry-run still shows
 the diff, and failures report diagnostics with a nonzero exit status. Preserve
 still-valid knowledge and check relevant proofs before reliance. Agent guidance carries the accuracy/preservation requirement. A bounced rewrite requires reconsideration and another tool call; rewrites do not inject a separate model turn; the separate, rate-limited turn-end maintenance hook may ask for one pass.
 
-The command needs no Git repository and invokes no editor. Revision mismatch exits
-4 and leaves the file untouched; reread and merge concurrent changes. An advisory
-exclusive lock serializes rewrite writers, and a final content/inode check detects
-ordinary intervening edits by non-locking writers. This is not transactional against
+Rewrite needs no Git or editor. Under exclusive lock, even previews and no-ops reject stale revisions and paths removed or replaced while waiting (exit 4, no writes). Reread and merge. This is not transactional against
 arbitrary direct file writes or power loss. In-place writes preserve hardlinks.
 Access policies apply to reading and rewriting; symlink aliases cannot be rewritten.
 
@@ -51,7 +48,6 @@ A brown leaf stays brown, and a yellow leaf yellow, through a rewrite until an i
 review is recorded with `kt renew`, or complete eligible proofs pass on a
 `verifiable: true` leaf.
 
-Evidence: the rewrite integration test uses a standalone non-Git tree and verifies conflict
-refusal, dry-run/no-op behavior, in-place hardlinks, status and check-time preservation, timeless proof-marker preservation,
+`tests/test-rewrite.py` covers standalone conflicts, path replacement during lock contention, previews, no-ops, in-place hardlinks, status and check-time preservation, timeless proof-marker preservation,
 sticky falsification, body-only text, input validation,
 symlink refusal, denied-root behavior, growth severity, persisted counters, hardlink aliases, shrinking replacements, revision resets, and bounce-free previews/no-ops/metadata changes. Existing lookup and access tests pass.

@@ -5598,10 +5598,16 @@ int kt_leaf_snapshot_check(const char *path, const kt_leaf_snapshot *snapshot,
     if (status != KT_LEAF_OK) {
         return status;
     }
-    if (stat(path, &information) != 0) {
+    /* A replacement symlink can point straight back to the locked inode. */
+    if (lstat(path, &information) != 0) {
+        int err = errno;
         kt_leaf_snapshot_free(&current);
+        if (err == ENOENT || err == ENOTDIR)
+            return kt_leaf_error_set(
+                error, KT_LEAF_ERR_CONFLICT, "%s",
+                message != NULL ? message : "kt: leaf changed; source retained");
         return kt_leaf_error_set(error, KT_LEAF_ERR_IO,
-                                 "kt: cannot stat leaf: %s", strerror(errno));
+                                 "kt: cannot stat leaf: %s", strerror(err));
     }
     if (strcmp(current.digest, expected) != 0 ||
             current.device != snapshot->device ||
