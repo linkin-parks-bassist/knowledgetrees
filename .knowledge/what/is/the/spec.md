@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-16T22:14:02+00:00"
+revised_at: "2026-12-17T15:16:00+00:00"
 ---
 
 The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
@@ -27,7 +27,7 @@ Every mutation honors canonical root identity, access policy, revision locking, 
 
 ## MCP and access
 
-The native C11 CLI and 23-tool MCP server share an in-process semantic core; reads accept budgeted `refs` expansion. Whole reads and exact lookups render marked, access-checked `![[address]]` inlines with inode cycle protection and expose unexpanded editable source. Owner hashes, renewal, undo and inspections use stored source. Move repairs accessible inline references; remove/combine protect their targets. `what/is/required/of/leaf/inlining.md` owns the acceptance details. Useful read and access flows also return structured content. `knowledgetrees.rewrite` has CLI lifecycle parity for setting or clearing expiry and verifiability; search exposes coverage control; proof exposes timeout and verbosity.
+The native C11 CLI and 23-tool MCP server share an in-process semantic core; reads accept budgeted `refs` expansion. Whole reads and exact lookups render marked, access-checked `![[address]]` inlines with inode cycle protection and expose unexpanded editable source. Owner hashes, renewal, undo and inspections use stored source. Move repairs accessible inline references; remove/combine protect their targets. `what/is/required/of/leaf/inlining.md` owns the acceptance details. Read/access flows return structured content; CLI `--json` emits one JSON document. `knowledgetrees.rewrite` has CLI lifecycle parity for setting or clearing expiry and verifiability; search exposes coverage control; proof exposes timeout and verbosity.
 
 Registered wider roots default to ask; deny and force-private win over grants. Actor defaults and per-root overrides support `allow-on-demand`: explicit reads without default-search inclusion. Trusted launchers may carry user-authorized `KT_ACTOR` authority across working directories and future registrations, without granting other clients access through their folder. MCP client names alone grant nothing. MCP request accepts a preferred scope and offers session scope only when a stable harness session identity exists. Project and session access can be directly relinquished; wider revocation requires user confirmation. Failed elicitation changes nothing and may yield an exact one-time continuation ID. Agents never invent approval: a direct, unambiguous user instruction to access a named root is explicit authorization once kt resolves it. Identity grants require actor policy; otherwise confirm the least sufficient scope. Persistent bypass and direct policy administration remain terminal-only.
 
@@ -35,6 +35,6 @@ Registered wider roots default to ask; deny and force-private win over grants. A
 
 Startup hooks supply proof-free `kt info --no-prove` context without requiring a separate agent-side proof sweep. Direct `kt info` already includes its proof result. Hooks never execute arbitrary project proof commands. Rate-limited turn-end hooks ask agents to bring each touched tree to the frontier: reconcile affected owners, establish missing answers, inspect status and audit signals, remove stale material, and update the remaining-work plan. The continuation never edits knowledge itself and fails open.
 
-The installer merges public guidance without overwriting orientation or project spine, deploys the CLI/MCP/hooks, preserves unrelated configuration, and creates hardlinked skills. The maintenance vocabulary is reconciliation/frontier advancement; the retired `knowledgetrees-capture` skill is removed. OpenCode permission changes require informed consent.
+The installer merges public guidance without overwriting orientation or project spine, deploys the CLI/MCP/hooks, preserves unrelated configuration, and creates hardlinked skills. Maintenance vocabulary is reconciliation/frontier advancement; `knowledgetrees-capture` retired. OpenCode permission changes require informed consent.
 
 A change is complete only when every semantic and presentation owner is reconciled: code, tests, CLI help, MCP schemas/results, hooks, access guidance, README, public example, repository architecture/spec/plan, installed guidance, and affected global owners. Verification includes all regressions, local/example/installed proof sweeps, instruction-sync and byte-equality checks, structural audit review, public-content audit, and clean Git checks. Existing owner authorization governs publication.

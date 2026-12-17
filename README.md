@@ -468,8 +468,10 @@ before retrying. Review scope, links, orientation, plan, and proofs after change
 
 Successful CLI mutations are normally silent; check their exit status.
 `--print-revision`, dry-run previews, reads, searches, proof summaries, policy
-inspection, and required consent prompts deliberately return output. MCP rewrite
-returns its diff and committed revision. See the complete
+inspection, and required consent prompts deliberately return output. Commands
+that accept `--json` emit exactly one parseable JSON document on stdout on
+success, including dry-run previews and mutation results with committed
+revisions. MCP rewrite returns its diff and committed revision. See the complete
 [CLI reference](example/how/to/use/kt.md).
 
 ## Repository layout and checks
@@ -507,9 +509,10 @@ times for lookup, search, grep, dictionary, and status. Omit `--baseline` to tim
 only the current CLI; use `--leaves` and `--roots` to scale the corpus. Timings
 have no pass threshold and are separate from the regression suites.
 
-The suites cover retrieval, access and privacy, grants and bypass, rewrite and
-other leaf mutations, metadata and lifecycle, proof evaluation, structural audit,
-MCP schemas/results/elicitation, hooks, and isolated-home installation. Installer
+The suites cover retrieval, access and privacy, grants and bypass, CLI JSON
+outputs, rewrite and other leaf mutations, metadata and lifecycle, proof
+evaluation, structural audit, MCP schemas/results/elicitation, hooks, and
+isolated-home installation. Installer
 checks cover preservation, idempotence, conflict refusal, hardlink identity, and
 configuration merges. Use `knowledgetrees.prove` for approved local/example roots and inspect
 audit signals as part of semantic review. Code and its owning project knowledge

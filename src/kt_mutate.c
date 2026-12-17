@@ -2397,7 +2397,8 @@ static void emit_json(kt_strbuf *out, kt_json_t *object)
 }
 
 static int rewrite_exec(const kt_context *context,
-                        const kt_rewrite_request *request, kt_strbuf *out)
+                        const kt_rewrite_request *request, kt_strbuf *out,
+                        char result_digest[65])
 {
     kt_leaf_snapshot snapshot;
     kt_leaf_parts parts;
@@ -2422,6 +2423,8 @@ static int rewrite_exec(const kt_context *context,
     kt_leaf_parts_init(&parts);
     lifecycle_state_init(&lifecycle);
     kt_leaf_error_clear(&leaf_error);
+    if (result_digest != NULL)
+        result_digest[0] = '\0';
 
     status = resolve_leaf(context, request->path, 1, &path, &error);
     if (status != KT_EXIT_OK) {
@@ -2570,12 +2573,15 @@ static int rewrite_exec(const kt_context *context,
                 (void)kt_json_object_set(object, "changed", kt_json_bool(false));
                 (void)kt_json_object_set(object, "dry_run",
                     kt_json_bool(request->dry_run != 0));
+                (void)kt_json_object_set(object, "diff", kt_json_null());
             }
             free(address);
             emit_json(out, object);
         } else if (request->print_revision && !request->dry_run) {
             (void)kt_strbuf_appendf(out, "Revision: %s\n", snapshot.digest);
         }
+        if (result_digest != NULL)
+            memcpy(result_digest, snapshot.digest, 65);
         result = KT_EXIT_OK;
         goto done;
     }
@@ -2634,6 +2640,10 @@ static int rewrite_exec(const kt_context *context,
             result = failf(out, KT_EXIT_ERROR, "out of memory");
             goto done;
         }
+        kt_leaf_sha256_hex((const unsigned char *)updated,
+                           strlen(updated), new_digest);
+        if (result_digest != NULL)
+            memcpy(result_digest, new_digest, 65);
         if (request->json) {
             kt_json_t *object = kt_json_object();
             char *address = NULL;
@@ -2643,6 +2653,8 @@ static int rewrite_exec(const kt_context *context,
             if (object != NULL) {
                 (void)kt_json_object_set(object, "address",
                     kt_json_string(address != NULL ? address : ""));
+                (void)kt_json_object_set(object, "revision",
+                    kt_json_string(new_digest));
                 (void)kt_json_object_set(object, "diff", kt_json_string(diff));
                 (void)kt_json_object_set(object, "changed", kt_json_bool(true));
                 (void)kt_json_object_set(object, "dry_run", kt_json_bool(true));
@@ -2693,6 +2705,8 @@ static int rewrite_exec(const kt_context *context,
     }
     kt_leaf_sha256_hex((const unsigned char *)updated, strlen(updated),
                        new_digest);
+    if (result_digest != NULL)
+        memcpy(result_digest, new_digest, 65);
     if (request->json) {
         kt_json_t *object = kt_json_object();
         char *address = NULL;
@@ -3302,7 +3316,7 @@ int kt_cmd_rewrite(const kt_rewrite_request *request, kt_strbuf *out)
         context_free(&context);
         return result;
     }
-    result = rewrite_exec(&context, request, out);
+    result = rewrite_exec(&context, request, out, NULL);
     context_free(&context);
     return result;
 }
@@ -4651,10 +4665,17 @@ int kt_cmd_renew(const kt_renew_request *request, kt_strbuf *out)
         }
         if (request->json) {
             kt_json_t *object = kt_json_object();
+            char *address = NULL;
+            char *address_error = NULL;
+            (void)leaf_address(&context, path, &address, &address_error);
+            free(address_error);
             if (object != NULL) {
+                (void)kt_json_object_set(object, "address",
+                    kt_json_string(address != NULL ? address : ""));
                 (void)kt_json_object_set(object, "diff", kt_json_string(diff));
                 (void)kt_json_object_set(object, "dry_run", kt_json_bool(true));
             }
+            free(address);
             emit_json(out, object);
         } else {
             (void)kt_strbuf_append(out, diff);
@@ -4701,11 +4722,49 @@ int kt_cmd_renew(const kt_renew_request *request, kt_strbuf *out)
             result = status;
             goto done;
         }
-        if (verification.states[KT_LEAF_BROWN] > 0)
+        if (verification.states[KT_LEAF_BROWN] > 0) {
             (void)kt_strbuf_append(out,
                 "kt: leaf is still brown after renewal: a proof failed; repair the leaf or its proof\n");
-        result = verification.states[KT_LEAF_BROWN] > 0 ? KT_EXIT_FAIL
-                                                       : KT_EXIT_OK;
+            result = KT_EXIT_FAIL;
+        } else if (request->json) {
+            kt_leaf_snapshot final_snapshot;
+            kt_leaf_error final_error;
+            kt_json_t *object = kt_json_object();
+            char *address = NULL;
+            char *address_error = NULL;
+
+            kt_leaf_snapshot_init(&final_snapshot);
+            kt_leaf_error_clear(&final_error);
+            if (kt_leaf_snapshot_read(path, &final_snapshot, &final_error) !=
+                KT_LEAF_OK) {
+                result = fail_leaf(out, &final_error);
+                kt_leaf_snapshot_free(&final_snapshot);
+                verify_result_free(&verification);
+                free(relative);
+                free(owner.label);
+                free(owner.path);
+                goto done;
+            }
+            (void)leaf_address(&context, path, &address, &address_error);
+            free(address_error);
+            if (object != NULL) {
+                (void)kt_json_object_set(object, "address",
+                    kt_json_string(address != NULL ? address : ""));
+                (void)kt_json_object_set(object, "revision",
+                    kt_json_string(final_snapshot.digest));
+                (void)kt_json_object_set(object, "status",
+                    kt_json_string("green"));
+                (void)kt_json_object_set(object, "checked_at",
+                    kt_json_string(now));
+                (void)kt_json_object_set(object, "dry_run", kt_json_bool(false));
+            }
+            free(address);
+            kt_leaf_snapshot_free(&final_snapshot);
+            emit_json(out, object);
+            result = KT_EXIT_OK;
+        } else {
+            result = KT_EXIT_OK;
+        }
         verify_result_free(&verification);
         free(relative);
         free(owner.label);
@@ -5113,7 +5172,7 @@ int kt_cmd_undo(const kt_undo_request *request, kt_strbuf *out)
     rewrite.dry_run = request->dry_run;
     rewrite.force = 1;
     rewrite.json = request->json;
-    result = rewrite_exec(&context, &rewrite, out);
+    result = rewrite_exec(&context, &rewrite, out, NULL);
     free(path);
     free(hash);
     context_free(&context);
@@ -5375,6 +5434,51 @@ static int updates_add(kt_updates *updates, const char *path, char *data)
     return 0;
 }
 
+static void updates_sort_by_path(kt_updates *updates)
+{
+    size_t first;
+
+    for (first = 0; first < updates->len; first++) {
+        size_t second;
+        for (second = first + 1; second < updates->len; second++) {
+            if (strcmp(updates->items[first].path,
+                       updates->items[second].path) > 0) {
+                kt_update temporary = updates->items[first];
+                updates->items[first] = updates->items[second];
+                updates->items[second] = temporary;
+            }
+        }
+    }
+}
+
+static kt_json_t *updates_addresses_json(const kt_context *context,
+                                         const kt_updates *updates)
+{
+    kt_json_t *array = kt_json_array();
+    size_t index;
+
+    if (array == NULL)
+        return NULL;
+    for (index = 0; index < updates->len; index++) {
+        char *address = NULL;
+        char *address_error = NULL;
+        kt_json_t *item;
+
+        (void)leaf_address(context, updates->items[index].path, &address,
+                           &address_error);
+        free(address_error);
+        item = kt_json_string(address != NULL ? address
+                                              : updates->items[index].path);
+        free(address);
+        if (item == NULL || !kt_json_array_push(array, item)) {
+            kt_json_free(item);
+            kt_json_free(array);
+            return NULL;
+        }
+    }
+    return array;
+}
+
 typedef struct {
     dev_t device;
     ino_t inode;
@@ -5543,6 +5647,8 @@ static int move_with_inlines(const kt_context *context,
     kt_strvec written_inodes = KT_STRVEC_INIT;
     char *error = NULL;
     char *expect = NULL;
+    char *source_address = NULL;
+    char *target_address = NULL;
     char now[32];
     size_t index;
     size_t lock_count = 0;
@@ -5773,9 +5879,8 @@ static int move_with_inlines(const kt_context *context,
         kt_leaf_parts_free(&parts);
     }
 
-    if (request->dry_run) {
-        char *source_address = NULL;
-        char *target_address = NULL;
+    updates_sort_by_path(&updates);
+    {
         char *address_error = NULL;
         (void)leaf_address(context, path, &source_address, &address_error);
         free(address_error);
@@ -5783,37 +5888,43 @@ static int move_with_inlines(const kt_context *context,
         (void)leaf_address(context, destination, &target_address,
                            &address_error);
         free(address_error);
-        (void)kt_strbuf_appendf(out, "Would move %s -> %s\n",
-                                source_address != NULL ? source_address : path,
-                                target_address != NULL ? target_address
-                                                       : destination);
-        free(source_address);
-        free(target_address);
-        /* Repairs are reported in path order. */
-        if (updates.len > 1) {
-            size_t first;
-            for (first = 0; first < updates.len; first++) {
-                size_t second;
-                for (second = first + 1; second < updates.len; second++) {
-                    if (strcmp(updates.items[first].path,
-                               updates.items[second].path) > 0) {
-                        kt_update temporary = updates.items[first];
-                        updates.items[first] = updates.items[second];
-                        updates.items[second] = temporary;
-                    }
-                }
+    }
+    if (request->dry_run) {
+        if (request->json) {
+            kt_json_t *object = kt_json_object();
+            kt_json_t *repaired = updates_addresses_json(context, &updates);
+            if (object != NULL) {
+                (void)kt_json_object_set(object, "source",
+                    kt_json_string(source_address != NULL ? source_address
+                                                          : path));
+                (void)kt_json_object_set(object, "destination",
+                    kt_json_string(target_address != NULL ? target_address
+                                                          : destination));
+                if (repaired != NULL)
+                    (void)kt_json_object_set(object, "repaired", repaired);
+                else
+                    kt_json_free(repaired);
+                (void)kt_json_object_set(object, "dry_run",
+                    kt_json_bool(true));
+            } else {
+                kt_json_free(repaired);
             }
-        }
-        for (index = 0; index < updates.len; index++) {
-            char *owner_address = NULL;
-            char *owner_error = NULL;
-            if (leaf_address(context, updates.items[index].path,
-                             &owner_address, &owner_error) == KT_EXIT_OK)
-                (void)kt_strbuf_appendf(out,
-                    "Would repair inline references in %s\n",
-                    owner_address);
-            free(owner_address);
-            free(owner_error);
+            emit_json(out, object);
+        } else {
+            (void)kt_strbuf_appendf(out, "Would move %s -> %s\n",
+                source_address != NULL ? source_address : path,
+                target_address != NULL ? target_address : destination);
+            for (index = 0; index < updates.len; index++) {
+                char *owner_address = NULL;
+                char *owner_error = NULL;
+                if (leaf_address(context, updates.items[index].path,
+                                 &owner_address, &owner_error) == KT_EXIT_OK)
+                    (void)kt_strbuf_appendf(out,
+                        "Would repair inline references in %s\n",
+                        owner_address);
+                free(owner_address);
+                free(owner_error);
+            }
         }
         result = KT_EXIT_OK;
         goto done;
@@ -6031,6 +6142,28 @@ static int move_with_inlines(const kt_context *context,
                        strerror(errno));
         goto rollback;
     }
+    if (request->json) {
+        kt_json_t *object = kt_json_object();
+        kt_json_t *repaired = updates_addresses_json(context, &updates);
+        if (object != NULL) {
+            (void)kt_json_object_set(object, "source",
+                kt_json_string(source_address != NULL ? source_address
+                                                      : path));
+            (void)kt_json_object_set(object, "destination",
+                kt_json_string(target_address != NULL ? target_address
+                                                      : destination));
+            (void)kt_json_object_set(object, "linked",
+                kt_json_bool(linked != 0));
+            if (repaired != NULL)
+                (void)kt_json_object_set(object, "repaired", repaired);
+            else
+                kt_json_free(repaired);
+            (void)kt_json_object_set(object, "dry_run", kt_json_bool(false));
+        } else {
+            kt_json_free(repaired);
+        }
+        emit_json(out, object);
+    }
     result = KT_EXIT_OK;
     goto done;
 
@@ -6090,6 +6223,8 @@ done:
     kt_strvec_free(&written_paths);
     kt_strvec_free(&written_inodes);
     free(expect);
+    free(source_address);
+    free(target_address);
     free(error);
     return result;
 }
@@ -6166,6 +6301,7 @@ static int relocate_simple(const kt_context *context, const char *path,
     if (dry_run) {
         if (json) {
             kt_json_t *object = kt_json_object();
+            kt_json_t *repaired = kt_json_array();
             if (object != NULL) {
                 (void)kt_json_object_set(object, "source",
                     kt_json_string(source_address != NULL ? source_address
@@ -6173,7 +6309,13 @@ static int relocate_simple(const kt_context *context, const char *path,
                 (void)kt_json_object_set(object, "destination",
                     kt_json_string(target_address != NULL ? target_address
                                                           : ""));
+                if (repaired != NULL)
+                    (void)kt_json_object_set(object, "repaired", repaired);
+                else
+                    kt_json_free(repaired);
                 (void)kt_json_object_set(object, "dry_run", kt_json_bool(true));
+            } else {
+                kt_json_free(repaired);
             }
             emit_json(out, object);
         } else if (destination != NULL) {
@@ -6229,13 +6371,20 @@ static int relocate_simple(const kt_context *context, const char *path,
     }
     if (json) {
         kt_json_t *object = kt_json_object();
+        kt_json_t *repaired = kt_json_array();
         if (object != NULL) {
             (void)kt_json_object_set(object, "source",
                 kt_json_string(source_address != NULL ? source_address : path));
             (void)kt_json_object_set(object, "destination",
                 kt_json_string(target_address != NULL ? target_address : ""));
             (void)kt_json_object_set(object, "linked", kt_json_bool(linked));
+            if (repaired != NULL)
+                (void)kt_json_object_set(object, "repaired", repaired);
+            else
+                kt_json_free(repaired);
             (void)kt_json_object_set(object, "dry_run", kt_json_bool(false));
+        } else {
+            kt_json_free(repaired);
         }
         emit_json(out, object);
     }
@@ -6313,6 +6462,33 @@ int kt_cmd_mv(const kt_mv_request *request, kt_strbuf *out)
         if (stream != NULL)
             fclose(stream);
         kt_leaf_snapshot_free(&snapshot);
+        if (result == KT_EXIT_OK && request->json) {
+            kt_json_t *object = kt_json_object();
+            kt_json_t *repaired = kt_json_array();
+            char *address = NULL;
+            char *address_error = NULL;
+
+            (void)leaf_address(&context, path, &address, &address_error);
+            free(address_error);
+            if (object != NULL) {
+                (void)kt_json_object_set(object, "source",
+                    kt_json_string(address != NULL ? address : path));
+                (void)kt_json_object_set(object, "destination",
+                    kt_json_string(address != NULL ? address : path));
+                if (repaired != NULL)
+                    (void)kt_json_object_set(object, "repaired", repaired);
+                else
+                    kt_json_free(repaired);
+                (void)kt_json_object_set(object, "unchanged",
+                    kt_json_bool(true));
+                (void)kt_json_object_set(object, "dry_run",
+                    kt_json_bool(request->dry_run != 0));
+            } else {
+                kt_json_free(repaired);
+            }
+            free(address);
+            emit_json(out, object);
+        }
         goto done;
     }
 
@@ -6393,6 +6569,7 @@ int kt_cmd_combine(const kt_combine_request *request, kt_strbuf *out)
     kt_strvec protect_targets = KT_STRVEC_INIT;
     kt_strbuf body = KT_STRBUF_INIT;
     kt_strbuf content = KT_STRBUF_INIT;
+    kt_strbuf rewrite_out = KT_STRBUF_INIT;
     kt_leaf_metadata metadata;
     kt_leaf_state inherited = KT_LEAF_GREEN;
     char *destination = NULL;
@@ -6401,6 +6578,7 @@ int kt_cmd_combine(const kt_combine_request *request, kt_strbuf *out)
     char now[32];
     char destination_digest[65];
     size_t index;
+    size_t removable = 0;
     int result = KT_EXIT_ERROR;
     int removed = 0;
 
@@ -6588,9 +6766,15 @@ int kt_cmd_combine(const kt_combine_request *request, kt_strbuf *out)
     (void)kt_strbuf_append(&content, front);
     (void)kt_strbuf_append(&content, "---\n\n");
     (void)kt_strbuf_append(&content, body.data);
+    for (index = 0; index < unique_paths.len; index++) {
+        if (strcmp(unique_paths.items[index], destination) != 0)
+            removable++;
+    }
 
     if (path_exists_lstat(destination)) {
         kt_rewrite_request rewrite;
+        char rewrite_digest[65];
+
         if (request->expect == NULL) {
             result = failf(out, KT_EXIT_ERROR,
                 "existing destination requires --expect from a full leaf read");
@@ -6601,16 +6785,50 @@ int kt_cmd_combine(const kt_combine_request *request, kt_strbuf *out)
         rewrite.hash = request->expect;
         rewrite.contents = body.data;
         rewrite.dry_run = request->dry_run;
-        rewrite.json = request->json;
+        rewrite.json = 0;
         rewrite.inherited_status = kt_leaf_state_name(inherited);
         rewrite.lifecycle.no_expiry = 1;
         rewrite.lifecycle.verifiable = KT_TRI_FALSE;
-        result = rewrite_exec(&context, &rewrite, out);
-        if (result != KT_EXIT_OK)
+        memset(rewrite_digest, 0, sizeof(rewrite_digest));
+        result = rewrite_exec(&context, &rewrite, &rewrite_out,
+                              rewrite_digest);
+        if (result != KT_EXIT_OK) {
+            if (rewrite_out.len > 0)
+                (void)kt_strbuf_append_len(out, rewrite_out.data,
+                                           rewrite_out.len);
             goto done;
+        }
         if (request->dry_run) {
-            (void)kt_strbuf_append(out,
-                "Would remove source leaves except the destination.\n");
+            if (request->json) {
+                kt_json_t *object = kt_json_object();
+                char *address = NULL;
+                char *address_error = NULL;
+                (void)leaf_address(&context, destination, &address,
+                                   &address_error);
+                free(address_error);
+                if (object != NULL) {
+                    (void)kt_json_object_set(object, "destination",
+                        kt_json_string(address != NULL ? address
+                                                       : destination));
+                    (void)kt_json_object_set(object, "revision",
+                        kt_json_string(rewrite_digest));
+                    (void)kt_json_object_set(object, "removed",
+                        kt_json_int((int64_t)removable));
+                    (void)kt_json_object_set(object, "dry_run",
+                        kt_json_bool(true));
+                    (void)kt_json_object_set(object, "diff",
+                        kt_json_string(rewrite_out.data != NULL
+                                       ? rewrite_out.data : ""));
+                }
+                free(address);
+                emit_json(out, object);
+            } else {
+                if (rewrite_out.len > 0)
+                    (void)kt_strbuf_append_len(out, rewrite_out.data,
+                                               rewrite_out.len);
+                (void)kt_strbuf_append(out,
+                    "Would remove source leaves except the destination.\n");
+            }
             result = KT_EXIT_OK;
             goto done;
         }
@@ -6626,10 +6844,34 @@ int kt_cmd_combine(const kt_combine_request *request, kt_strbuf *out)
             (void)leaf_address(&context, destination, &address,
                                &address_error);
             free(address_error);
-            (void)kt_strbuf_appendf(out,
-                "Would coalesce %zu leaves -> %s and remove sources\n",
-                source_paths.len, address != NULL ? address : destination);
-            (void)kt_strbuf_append(out, content.data);
+            if (request->json) {
+                kt_json_t *object = kt_json_object();
+                char digest[65];
+                kt_leaf_sha256_hex(
+                    (const unsigned char *)(content.data != NULL
+                                            ? content.data : ""),
+                    content.len, digest);
+                if (object != NULL) {
+                    (void)kt_json_object_set(object, "destination",
+                        kt_json_string(address != NULL ? address
+                                                       : destination));
+                    (void)kt_json_object_set(object, "revision",
+                        kt_json_string(digest));
+                    (void)kt_json_object_set(object, "removed",
+                        kt_json_int((int64_t)removable));
+                    (void)kt_json_object_set(object, "dry_run",
+                        kt_json_bool(true));
+                    (void)kt_json_object_set(object, "content",
+                        kt_json_string(content.data != NULL
+                                       ? content.data : ""));
+                }
+                emit_json(out, object);
+            } else {
+                (void)kt_strbuf_appendf(out,
+                    "Would coalesce %zu leaves -> %s and remove sources\n",
+                    source_paths.len, address != NULL ? address : destination);
+                (void)kt_strbuf_append(out, content.data);
+            }
             free(address);
             result = KT_EXIT_OK;
             goto done;
@@ -6779,6 +7021,7 @@ done:
     kt_strvec_free(&protect_targets);
     kt_strbuf_free(&body);
     kt_strbuf_free(&content);
+    kt_strbuf_free(&rewrite_out);
     kt_leaf_metadata_free(&metadata);
     free(destination);
     free(error);

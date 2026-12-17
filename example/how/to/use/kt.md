@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-16T22:13:42+00:00"
+revised_at: "2026-12-17T15:18:32+00:00"
 ---
 
 This is the shell reference for `kt`. When you have the `knowledgetrees.*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
@@ -8,10 +8,14 @@ This is the shell reference for `kt`. When you have the `knowledgetrees.*` tools
 ## Success output policy
 
 Successful mutations are silent by default. Successful create/rewrite/remove/move/combine/register operations and
-identical no-ops emit no stdout or stderr; check exit 0. Access/permissions changes
+identical no-ops emit no stdout or stderr unless `--json` asks for the result; otherwise check exit 0. Access/permissions changes
 retain required consent prompts and disclosures, without post-save receipts.
 Reads, searches, help, policy inspection, dry-run previews and explicitly verbose
-proof checks return the requested information. Every non-empty stdout or stderr
+proof checks return the requested information. Commands that accept `--json` emit
+exactly one JSON document on stdout on success, including dry-run previews,
+instead of their human layout; mutation results include the committed `revision`
+and command-specific state such as `repaired` inline referrers, `removed` source
+counts, or a dry-run `diff` or `content`. Every non-empty stdout or stderr
 stream ends with a newline, so the shell prompt never attaches to kt output.
 Failures retain diagnostics and nonzero exit statuses; silence alone is not
 sufficient without checking status.
