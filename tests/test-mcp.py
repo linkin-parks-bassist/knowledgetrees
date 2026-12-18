@@ -269,9 +269,18 @@ def main():
         registered = root / "registered"
         (registered / "where/am").mkdir(parents=True)
         (registered / "where/am/i.md").write_text("Registered fixture.\n")
-        error, text = tool("register", name="registered", path=str(registered))
-        assert not error and "ask policy" in text
+        response = rpc("tools/call", {"name": "register",
+                                      "arguments": {"name": "registered", "path": str(registered)}})["result"]
+        assert not response["isError"] and "ask policy" in response["content"][0]["text"]
+        assert response["structuredContent"] == {
+            "name": "registered", "path": str(registered.resolve()),
+            "policy": "ask", "created": True}
         assert json.loads((root / "config.json").read_text())["roots"]["registered"]["access"] == "ask"
+        response = rpc("tools/call", {"name": "register",
+                                      "arguments": {"name": "registered-alias", "path": str(registered)}})["result"]
+        assert not response["isError"]
+        assert response["structuredContent"]["name"] == "registered"
+        assert response["structuredContent"]["created"] is False
         error, text = tool("register", name="relative", path="relative/path")
         assert error and "absolute" in text
         error, text = tool("add", question="what is the global mcp fixture", answer="Global MCP fixture.",
@@ -779,6 +788,41 @@ def main():
         assert str(base_extra.resolve()) not in grants()["projects"].get(str(project.resolve()), {})
         client.stdin.close()
         assert client.wait(timeout=10) == 0
+
+        # Initialization returns structured root details alongside its text acknowledgement.
+        init_project = root / "init-project"
+        init_project.mkdir()
+        init_server = subprocess.Popen([str(SERVER)], cwd=init_project, env=env, text=True,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE)
+
+        def init_rpc(identifier, method, params):
+            init_server.stdin.write(json.dumps(
+                {"jsonrpc": "2.0", "id": identifier, "method": method, "params": params}) + "\n")
+            init_server.stdin.flush()
+            return json.loads(init_server.stdout.readline())
+
+        assert init_rpc(1, "initialize", {"protocolVersion": PROTOCOL, "capabilities": {}})["id"] == 1
+        init_server.stdin.write(json.dumps(
+            {"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+        init_server.stdin.flush()
+        init_reply = init_rpc(2, "tools/call", {
+            "name": "init", "arguments": {"project": True, "orientation": "MCP initialized.\n"}})["result"]
+        assert not init_reply["isError"] and init_reply["content"][0]["text"] == "Initialized."
+        init_structured = init_reply["structuredContent"]
+        init_root = init_project / ".knowledge"
+        assert init_structured["label"] == "local"
+        assert init_structured["path"] == str(init_root.resolve())
+        assert init_structured["policy"] == "ask" and init_structured["project"] is True
+        assert init_structured["branches"] == ["how", "what", "where", "why", "does", "is"]
+        assert init_structured["orientation"] == str((init_root / "where/am/i.md").resolve())
+        assert (init_root / "where/am/i.md").read_text() == "MCP initialized.\n"
+        assert (init_root / "what/is/the/spec.md").read_bytes() == b""
+        assert (init_root / "what/is/the/plan.md").read_bytes() == b""
+        assert json.loads((root / "config.json").read_text())["roots"][init_structured["name"]] == {
+            "path": str(init_root.resolve()), "access": "ask"}
+        init_server.stdin.close()
+        assert init_server.wait(timeout=10) == 0
     print("mcp server checks passed")
 
 

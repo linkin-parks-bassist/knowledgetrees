@@ -429,10 +429,11 @@ static const command_help COMMAND_HELP[] = {
       "  --tool-args           include compact MCP tool signatures and required keys\n"
       "  --json                wrap the startup text in a JSON object\n" },
     { "init",
-      "usage: kt init [-h] [--project] [orientation]",
+      "usage: kt init [-h] [--project] [--json] [orientation]",
       "create and register a neutral local knowledge tree (ask policy)",
       "  orientation           optional literal contents of where/am/i.md\n"
-      "  --project             also create empty spec and plan leaves\n" },
+      "  --project             also create empty spec and plan leaves\n"
+      "  --json                emit machine-readable result\n" },
     { "find",
       "usage: kt find [-h] [--limit LIMIT] [--min-coverage COVERAGE]\n"
       "               [--json] [--browse] [--branch LABEL] terms [terms ...]",
@@ -563,10 +564,11 @@ static const command_help COMMAND_HELP[] = {
       "show root policies without reading their contents",
       "  --json                emit a JSON array of root records\n" },
     { "register",
-      "usage: kt register [-h] name path",
+      "usage: kt register [-h] [--json] name path",
       "register an existing root as private (ask)",
       "  name                  registry name\n"
-      "  path                  existing knowledge-root directory\n" },
+      "  path                  existing knowledge-root directory\n"
+      "  --json                emit name, path, policy and created status\n" },
     { "access",
       "usage: kt access [-h] [--scope {session,project,all}] [--subdirectories]\n"
       "                 root [{allow,deny,ask,force-private,reset,revoke}]",
@@ -1922,6 +1924,10 @@ static int cmd_init(int argc, char **argv, int start)
             request.project = 1;
             continue;
         }
+        if (strcmp(argument, "--json") == 0) {
+            request.json = 1;
+            continue;
+        }
         if (argument[0] == '-' && argument[1] != '\0') {
             fail_message("unrecognized arguments: %s", argument);
             return 2;
@@ -2921,6 +2927,8 @@ static int cmd_register(int argc, char **argv, int start)
     kt_strvec positional = KT_STRVEC_INIT;
     char *error = NULL;
     char *registered = NULL;
+    int json = 0;
+    int created = 0;
     int index;
     int result = 0;
 
@@ -2932,6 +2940,10 @@ static int cmd_register(int argc, char **argv, int start)
                 if (kt_strvec_push(&positional, argv[index]) != 0)
                     goto out_of_memory;
             break;
+        }
+        if (strcmp(argv[index], "--json") == 0) {
+            json = 1;
+            continue;
         }
         if (argv[index][0] == '-' && argv[index][1] != '\0') {
             fail_message("unrecognized arguments: %s", argv[index]);
@@ -2947,9 +2959,64 @@ static int cmd_register(int argc, char **argv, int start)
         return 2;
     }
     if (kt_register_root(positional.items[1], positional.items[0], &registered,
-                         &error) != 0) {
+                         &created, &error) != 0) {
         kt_strvec_free(&positional);
         return fail_error_owned(error, 2);
+    }
+    /* `created` is reported only by --json; silent success remains unchanged. */
+    if (json) {
+        char *resolved = kt_resolve_path(positional.items[1], NULL);
+        kt_json_t *object = kt_json_object();
+        int ok = object != NULL && resolved != NULL;
+        kt_json_t *node = NULL;
+
+        if (ok) {
+            node = kt_json_string(registered != NULL ? registered
+                                                     : positional.items[0]);
+            if (node == NULL || !kt_json_object_set(object, "name", node)) {
+                kt_json_free(node);
+                ok = 0;
+            }
+        }
+        if (ok) {
+            node = kt_json_string(resolved);
+            if (node == NULL || !kt_json_object_set(object, "path", node)) {
+                kt_json_free(node);
+                ok = 0;
+            }
+        }
+        if (ok) {
+            node = kt_json_string("ask");
+            if (node == NULL || !kt_json_object_set(object, "policy", node)) {
+                kt_json_free(node);
+                ok = 0;
+            }
+        }
+        if (ok) {
+            node = kt_json_bool(created != 0);
+            if (node == NULL || !kt_json_object_set(object, "created", node)) {
+                kt_json_free(node);
+                ok = 0;
+            }
+        }
+        if (!ok) {
+            kt_json_free(object);
+            free(resolved);
+            free(registered);
+            kt_strvec_free(&positional);
+            return fail_message("out of memory");
+        }
+        {
+            char *rendered = kt_json_stringify(object, false);
+            if (rendered != NULL) {
+                printf("%s\n", rendered);
+                free(rendered);
+            } else {
+                result = fail_message("out of memory");
+            }
+        }
+        kt_json_free(object);
+        free(resolved);
     }
     free(registered);
     kt_strvec_free(&positional);

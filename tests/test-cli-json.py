@@ -29,8 +29,8 @@ def main():
                "KT_ACCESS_STATE_DIR": str(base / "access"),
                "KT_REWRITE_STATE_DIR": str(base / "rewrites")}
 
-        def run(*args, expected=0, content=None):
-            result = subprocess.run([str(KT), *args], cwd=project, env=env,
+        def run(*args, expected=0, content=None, cwd=None):
+            result = subprocess.run([str(KT), *args], cwd=cwd or project, env=env,
                                     text=True, input=content, capture_output=True)
             assert result.returncode == expected, (args, result.stdout, result.stderr)
             assert "\033[" not in result.stdout and "\033[" not in result.stderr
@@ -38,8 +38,8 @@ def main():
             assert not result.stderr or result.stderr.endswith("\n"), (args, result.stderr)
             return result
 
-        def as_json(*args, expected=0, content=None):
-            result = run(*args, expected=expected, content=content)
+        def as_json(*args, expected=0, content=None, cwd=None):
+            result = run(*args, expected=expected, content=content, cwd=cwd)
             value = json.loads(result.stdout)
             assert isinstance(value, (dict, list)), (args, result.stdout)
             return value, result
@@ -245,6 +245,44 @@ def main():
             "combine", "local:what/is/combined/result.md", "-o",
             "local:what/is/combined/human.md", "--dry-run").stdout
         assert human_preview.startswith("Would coalesce 1 leaves -> ") and "Gamma combined." in human_preview
+
+        fresh = base / "fresh"
+        fresh.mkdir()
+        initialized, init_result = as_json(
+            "init", "--project", "--json", "Fresh orientation.\n", cwd=fresh)
+        assert init_result.stderr == ""
+        assert initialized["name"]
+        assert initialized["label"] == "local"
+        assert initialized["path"] == str((fresh / ".knowledge").resolve())
+        assert initialized["policy"] == "ask" and initialized["project"] is True
+        assert initialized["branches"] == [
+            "how", "what", "where", "why", "does", "is"]
+        assert initialized["orientation"] == str(
+            (fresh / ".knowledge/where/am/i.md").resolve())
+        assert (fresh / ".knowledge/where/am/i.md").read_text() == "Fresh orientation.\n"
+        assert (fresh / ".knowledge/what/is/the/spec.md").read_bytes() == b""
+        assert (fresh / ".knowledge/what/is/the/plan.md").read_bytes() == b""
+        assert json.loads(config.read_text())["roots"][initialized["name"]] == {
+            "path": initialized["path"], "access": "ask"}
+
+        registered_tree = base / "registered-tree"
+        registered_tree.mkdir()
+        registered, _ = as_json(
+            "register", "json-extra", str(registered_tree), "--json")
+        assert registered["name"] == "json-extra"
+        assert registered["path"] == str(registered_tree.resolve())
+        assert registered["policy"] == "ask" and registered["created"] is True
+        roots_before = json.loads(config.read_text())["roots"]
+        assert roots_before["json-extra"] == {
+            "path": str(registered_tree.resolve()), "access": "ask"}
+        repeated, _ = as_json(
+            "register", "different-name", str(registered_tree), "--json")
+        assert repeated["name"] == "json-extra"
+        assert repeated["path"] == str(registered_tree.resolve())
+        assert repeated["policy"] == "ask" and repeated["created"] is False
+        assert json.loads(config.read_text())["roots"] == roots_before
+        assert "--json" in run("init", "--help").stdout
+        assert "--json" in run("register", "--help").stdout
 
     print("CLI JSON checks passed")
 

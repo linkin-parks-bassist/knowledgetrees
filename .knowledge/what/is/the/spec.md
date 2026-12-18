@@ -1,9 +1,9 @@
 ---
 status: green
-revised_at: "2026-12-17T15:16:00+00:00"
+revised_at: "2026-12-18T10:13:51+00:00"
 ---
 
-The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty for adopters. Public content contains no private host, customer, or owner-identifying material.
+The repository ships a public, self-contained knowledge-tree system: `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty. Public content contains no private host, customer, or owner-identifying material.
 
 ## Knowledge contract
 
@@ -21,13 +21,13 @@ Green, yellow, and brown describe verification lifecycle only. Brown is a priori
 
 ## CLI and retrieval
 
-The CLI is the semantic spine for discovery, access, lookup, whole reads, ranked search, grep, dictionary, add, rewrite, undo, renew, remove, move, combine, init, registration, proof, status, audit, permissions, and help. `kt add` is the sole creation command; the archival `capture` alias is absent. A miss requires establishing whether an owner exists, then advancing it or adding an investigated current answer before unrelated work.
+The CLI is the semantic spine for discovery, access, lookup, whole reads, ranked search, grep, dictionary, add, rewrite, undo, renew, remove, move, combine, init, registration, proof, status, audit, permissions, and help. `kt add` is the sole creation command; the archival `capture` alias is absent. A miss requires establishing whether an owner exists, then advancing it or adding an investigated answer before unrelated work.
 
-Every mutation honors canonical root identity, access policy, revision locking, and force-private. `kt init` creates a neutral six-branch tree and orientation; `--project` also creates empty spec and plan leaves. Direct `kt info` prints the canonical procedure, accessible ancestor orientations, dictionary, and proof summary without turning ancestors into lookup roots. `kt info --no-prove` supplies the same startup knowledge without executing proof commands.
+Every mutation honors canonical root identity, access policy, revision locking, and force-private. `kt init` creates a neutral six-branch tree and orientation; `--project` also creates empty spec and plan leaves; `init`/`register` report `--json` results. Direct `kt info` prints canonical procedure, accessible ancestor orientations, dictionary, and proof summary without making ancestors lookup roots. `kt info --no-prove` supplies the same startup knowledge without executing proof commands.
 
 ## MCP and access
 
-The native C11 CLI and 23-tool MCP server share an in-process semantic core; reads accept budgeted `refs` expansion. Whole reads and exact lookups render marked, access-checked `![[address]]` inlines with inode cycle protection and expose unexpanded editable source. Owner hashes, renewal, undo and inspections use stored source. Move repairs accessible inline references; remove/combine protect their targets. `what/is/required/of/leaf/inlining.md` owns the acceptance details. Read/access flows return structured content; CLI `--json` emits one JSON document. `knowledgetrees.rewrite` has CLI lifecycle parity for setting or clearing expiry and verifiability; search exposes coverage control; proof exposes timeout and verbosity.
+The native C11 CLI and 23-tool MCP server share an in-process semantic core; reads accept budgeted `refs` expansion. Whole reads and exact lookups render marked, access-checked `![[address]]` inlines with inode cycle protection and expose unexpanded editable source. Owner hashes, renewal, undo and inspections use stored source. Move repairs accessible inline references; remove/combine protect their targets. `what/is/required/of/leaf/inlining.md` owns the acceptance details. Read/access and init/register return structured content; CLI `--json` emits one document. `knowledgetrees.rewrite` has CLI lifecycle parity for setting or clearing expiry and verifiability; search exposes coverage control; proof exposes timeout and verbosity.
 
 Registered wider roots default to ask; deny and force-private win over grants. Actor defaults and per-root overrides support `allow-on-demand`: explicit reads without default-search inclusion. Trusted launchers may carry user-authorized `KT_ACTOR` authority across working directories and future registrations, without granting other clients access through their folder. MCP client names alone grant nothing. MCP request accepts a preferred scope and offers session scope only when a stable harness session identity exists. Project and session access can be directly relinquished; wider revocation requires user confirmation. Failed elicitation changes nothing and may yield an exact one-time continuation ID. Agents never invent approval: a direct, unambiguous user instruction to access a named root is explicit authorization once kt resolves it. Identity grants require actor policy; otherwise confirm the least sufficient scope. Persistent bypass and direct policy administration remain terminal-only.
 

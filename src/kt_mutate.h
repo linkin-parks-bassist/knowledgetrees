@@ -181,6 +181,7 @@ typedef struct {
 typedef struct {
     const char *orientation;   /* literal where/am/i.md contents, or NULL */
     int project;               /* also create spec and plan placeholders */
+    int json;                  /* emit machine-readable result */
 } kt_init_request;
 
 /* ------------------------------------------------------------------ prove */

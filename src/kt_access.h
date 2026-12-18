@@ -320,9 +320,10 @@ char *kt_access_database(void);
 /* ------------------------------------------------------------------ */
 
 /* Register an existing directory.  Returns the chosen registry name (or the
- * existing name for an already-registered path). */
+ * existing name for an already-registered path) and sets *created to 1 when
+ * a new registration was written and 0 for an existing registration. */
 int kt_register_root(const char *root, const char *name,
-                     char **registered_name, char **error);
+                     char **registered_name, int *created, char **error);
 
 /* Resolve a registry label or absolute path to root + identity label +
  * available aliases. */

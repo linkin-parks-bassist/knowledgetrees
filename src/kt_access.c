@@ -3106,7 +3106,7 @@ static int config_mutated(kt_access_config_t *config, char **error)
 /* ------------------------------------------------------------------ */
 
 int kt_register_root(const char *root, const char *name,
-                     char **registered_name, char **error)
+                     char **registered_name, int *created, char **error)
 {
     kt_access_config_t config;
     char *resolved = NULL;
@@ -3116,6 +3116,8 @@ int kt_register_root(const char *root, const char *name,
 
     if (registered_name != NULL)
         *registered_name = NULL;
+    if (created != NULL)
+        *created = 0;
     if (kt_access_config_load(&config, error) != 0)
         return -1;
     if (root == NULL) {
@@ -3168,6 +3170,8 @@ int kt_register_root(const char *root, const char *name,
     }
     if (config_mutated(&config, error) != 0)
         goto done;
+    if (created != NULL)
+        *created = 1;
     if (registered_name != NULL) {
         *registered_name = kt_strdup(chosen);
         if (*registered_name == NULL) {

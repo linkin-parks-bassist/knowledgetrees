@@ -1,13 +1,13 @@
 ---
 status: green
-revised_at: "2026-12-17T15:18:32+00:00"
+revised_at: "2026-12-18T10:12:39+00:00"
 ---
 
-This is the shell reference for `kt`. When you have the `knowledgetrees.*` tools, use them instead. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Neither MCP nor kt supports partial leaf reads. Ranked excerpts select candidates and are not reads. The shell is the fallback when tools are unavailable. Revision reuse after a successful rewrite is described in `how/to/rewrite/a/knowledge/leaf.md`.
+This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
 
 ## Success output policy
 
-Successful mutations are silent by default. Successful create/rewrite/remove/move/combine/register operations and
+Successful mutations are silent by default. Successful init/add/rewrite/remove/move/combine/register operations and
 identical no-ops emit no stdout or stderr unless `--json` asks for the result; otherwise check exit 0. Access/permissions changes
 retain required consent prompts and disclosures, without post-save receipts.
 Reads, searches, help, policy inspection, dry-run previews and explicitly verbose
@@ -16,14 +16,14 @@ exactly one JSON document on stdout on success, including dry-run previews,
 instead of their human layout; mutation results include the committed `revision`
 and command-specific state such as `repaired` inline referrers, `removed` source
 counts, or a dry-run `diff` or `content`. Every non-empty stdout or stderr
-stream ends with a newline, so the shell prompt never attaches to kt output.
-Failures retain diagnostics and nonzero exit statuses; silence alone is not
-sufficient without checking status.
-Accuracy and preservation remain explicit agent obligations; a turn-end hook only reminds agents to run maintenance.
+stream ends with a newline, so prompts do not attach to output.
+Failures keep diagnostics and nonzero exit statuses; silence alone is
+insufficient without checking status.
+Accuracy and preservation remain agent obligations; turn-end hooks only remind.
 
 ## Command and address quick reference
 
-- Create: `kt init [ORIENTATION]` creates a neutral `.knowledge/` tree in the current directory with empty canonical branches and `where/am/i.md`; it creates no project spine. `kt init --project [ORIENTATION]` additionally creates empty spec and plan leaves. The argument, if given, is written literally. Both forms register the new tree under `ask` without a cross-project grant. Existing trees are preserved.
+- Create: `kt init [ORIENTATION]` creates a neutral `.knowledge/` tree in the current directory with empty canonical branches and `where/am/i.md`; it creates no project spine. `kt init --project [ORIENTATION]` additionally creates empty spec and plan leaves. The argument, if given, is written literally. Both forms register the new tree under `ask` without a cross-project grant. Existing trees are preserved. `--json` emits the created root's structured result.
 
 - Initialize: `kt info` prints the canonical global procedure, then every accessible
   ancestor orientation from `~` down to the working directory in descending order,
@@ -149,7 +149,7 @@ leaf. Preserve the established answer before the next unrelated tool call or
 completion. Add a truthful unresolved record if blocked; forbidden writes require
 a scoped handoff. Do not silently move on or create a duplicate from a lexical miss.
 
-`kt register NAME PATH` registers an existing knowledge-root directory as a private (`ask`) root under a lowercase-hyphen name; it does not grant access. `kt init` registers its new tree automatically, so separate registration is for already-existing trees.
+`kt register NAME PATH` registers an existing knowledge-root directory as a private (`ask`) root under a lowercase-hyphen name; it does not grant access. `kt init` registers its new tree automatically, so separate registration is for already-existing trees. `--json` emits the actual registered name, path, policy, and created flag.
 
 `kt roots` labels the exact current-directory tree local, the user-global tree global,
 and other roots by full canonical root directory path. It lists the local/global trees

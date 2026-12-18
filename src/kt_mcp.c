@@ -2278,6 +2278,7 @@ combine_done:
             "By default it creates only neutral canonical branches and where/am/i.md; project=true also creates "
             "empty spec and plan leaves. "
             "It also registers the new tree under ask policy, without granting cross-project access. "
+            "Returns structured name, local label, path, policy, project flag, branches and orientation path. "
             "The CLI refuses an existing tree; this never changes filesystem permissions.",
             properties, NULL, 0, 0, 0, 1)) != 0)
         goto fail;
@@ -2324,7 +2325,8 @@ combine_done:
         if (append_tool(tools, make_tool(
                 "register", "Register a root",
                 "Register an existing knowledge-root directory under a name with ask policy. Registration records its "
-                "location but grants no access; use knowledgetrees.access_request when another project needs to read it.",
+                "location but grants no access; use knowledgetrees.access_request when another project needs to read it. "
+                "Returns the actual registered name (an already-registered path keeps its existing name), canonical path, ask policy, and created flag.",
                 properties, req, 2, 0, 0, 1)) != 0)
             goto fail;
     }
@@ -4695,10 +4697,23 @@ static int tool_init(kt_json_t *arguments, tool_outcome *outcome,
         }
     }
     request.orientation = orientation;
+    request.json = 1;
     status = kt_cmd_init(&request, &out);
     if (status != 0) {
         take_output_error(&out, status, "kt init", error);
         goto done;
+    }
+    {
+        char parse_error[256] = { 0 };
+        kt_json_t *document = kt_json_parse(
+            out.data != NULL ? out.data : "", out.len, parse_error,
+            sizeof(parse_error));
+        if (document == NULL || kt_json_type(document) != KT_JSON_OBJECT) {
+            kt_json_free(document);
+            fail(error, "kt init did not return a structured result");
+            goto done;
+        }
+        outcome->structured = document;
     }
     outcome->text = kt_strdup("Initialized.");
     if (outcome->text == NULL) {
@@ -4706,7 +4721,6 @@ static int tool_init(kt_json_t *arguments, tool_outcome *outcome,
         goto done;
     }
     kt_cache_invalidate_all(g_cache);
-    outcome->structured = NULL;
     result = 0;
 
 done:
@@ -4804,7 +4818,9 @@ static int tool_register(kt_json_t *arguments, tool_outcome *outcome,
     char *path = NULL;
     char *expanded = NULL;
     char *registered = NULL;
+    char *resolved = NULL;
     char *api_error = NULL;
+    int created = 0;
     size_t index;
     int result = -1;
 
@@ -4856,7 +4872,7 @@ static int tool_register(kt_json_t *arguments, tool_outcome *outcome,
         fail(error, "path must be absolute");
         goto done;
     }
-    if (kt_register_root(expanded, name, &registered, &api_error) != 0) {
+    if (kt_register_root(expanded, name, &registered, &created, &api_error) != 0) {
         char *trimmed = strip_copy(api_error != NULL ? api_error : "");
         if (trimmed == NULL) {
             fail(error, "out of memory");
@@ -4879,8 +4895,18 @@ static int tool_register(kt_json_t *arguments, tool_outcome *outcome,
         fail(error, "out of memory");
         goto done;
     }
+    resolved = kt_resolve_path(expanded, NULL);
+    outcome->structured = kt_json_object();
+    if (resolved == NULL || outcome->structured == NULL ||
+            set_string(outcome->structured, "name",
+                       registered != NULL ? registered : name) != 0 ||
+            set_string(outcome->structured, "path", resolved) != 0 ||
+            set_string(outcome->structured, "policy", "ask") != 0 ||
+            set_bool(outcome->structured, "created", created != 0) != 0) {
+        fail(error, "out of memory");
+        goto done;
+    }
     kt_cache_invalidate_all(g_cache);
-    outcome->structured = NULL;
     result = 0;
 
 done:
@@ -4888,6 +4914,7 @@ done:
     free(path);
     free(expanded);
     free(registered);
+    free(resolved);
     free(api_error);
     return result;
 }

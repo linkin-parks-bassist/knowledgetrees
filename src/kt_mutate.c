@@ -2396,6 +2396,33 @@ static void emit_json(kt_strbuf *out, kt_json_t *object)
     kt_json_free(object);
 }
 
+static int put_json_string(kt_json_t *object, const char *key,
+                           const char *value)
+{
+    kt_json_t *node = kt_json_string(value != NULL ? value : "");
+
+    if (node == NULL)
+        return -1;
+    if (!kt_json_object_set(object, key, node)) {
+        kt_json_free(node);
+        return -1;
+    }
+    return 0;
+}
+
+static int put_json_bool(kt_json_t *object, const char *key, int value)
+{
+    kt_json_t *node = kt_json_bool(value != 0);
+
+    if (node == NULL)
+        return -1;
+    if (!kt_json_object_set(object, key, node)) {
+        kt_json_free(node);
+        return -1;
+    }
+    return 0;
+}
+
 static int rewrite_exec(const kt_context *context,
                         const kt_rewrite_request *request, kt_strbuf *out,
                         char result_digest[65])
@@ -2964,7 +2991,7 @@ int kt_cmd_add(const kt_add_request *request, kt_strbuf *out)
         !root_is_registered(&context, root)) {
         char *register_error = NULL;
         char *registered = NULL;
-        if (kt_register_root(root, NULL, &registered, &register_error) != 0) {
+        if (kt_register_root(root, NULL, &registered, NULL, &register_error) != 0) {
             result = fail_text(out, KT_EXIT_ERROR, register_error);
             free(register_error);
             free(registered);
@@ -7153,9 +7180,45 @@ int kt_cmd_init(const kt_init_request *request, kt_strbuf *out)
             free(path);
         }
     }
-    if (kt_register_root(root, NULL, &registered, &error) != 0) {
+    if (kt_register_root(root, NULL, &registered, NULL, &error) != 0) {
         result = fail_text(out, KT_EXIT_ERROR, error);
         goto done;
+    }
+    if (request != NULL && request->json) {
+        kt_json_t *object = kt_json_object();
+        kt_json_t *branch_array = kt_json_array();
+        char *orientation = kt_path_join(root, "where/am/i.md");
+        int ok = object != NULL && branch_array != NULL && orientation != NULL &&
+                 put_json_string(object, "name",
+                                 registered != NULL ? registered : "") == 0 &&
+                 put_json_string(object, "label", "local") == 0 &&
+                 put_json_string(object, "path", root) == 0 &&
+                 put_json_string(object, "policy", "ask") == 0 &&
+                 put_json_bool(object, "project", request->project) == 0;
+
+        for (index = 0; ok && index < sizeof(branches) / sizeof(branches[0]);
+             index++) {
+            kt_json_t *item = kt_json_string(branches[index]);
+            if (item == NULL || !kt_json_array_push(branch_array, item)) {
+                kt_json_free(item);
+                ok = 0;
+            }
+        }
+        if (ok && put_json_string(object, "orientation", orientation) != 0)
+            ok = 0;
+        if (ok && !kt_json_object_set(object, "branches", branch_array))
+            ok = 0;
+        else if (ok)
+            branch_array = NULL;
+        if (!ok) {
+            kt_json_free(object);
+            kt_json_free(branch_array);
+            free(orientation);
+            result = failf(out, KT_EXIT_ERROR, "out of memory");
+            goto done;
+        }
+        free(orientation);
+        emit_json(out, object);
     }
     result = KT_EXIT_OK;
 
