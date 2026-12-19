@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -1093,8 +1094,7 @@ static bool text_has_tree_write(const char *text)
                           at[-1] == '.' || at[-1] == '-');
         if (before_ok) {
             const char *after = at + 2;
-            if (after < text + strlen(text) &&
-                isspace((unsigned char)*after)) {
+            if (isspace((unsigned char)*after)) {
                 size_t i;
                 while (*after != '\0' && isspace((unsigned char)*after))
                     after++;
@@ -1111,18 +1111,54 @@ static bool text_has_tree_write(const char *text)
     return false;
 }
 
+/* Only execution wrappers carry commands in their arguments. Other tools
+ * routinely quote commands in search patterns, leaf bodies and filenames. */
+static bool runs_commands(const char *name)
+{
+    static const char *const wrappers[] = {
+        "bash", "shell", "shell_command", "exec", "exec_command", "execute",
+    };
+    size_t i;
+    for (i = 0; i < sizeof(wrappers) / sizeof(wrappers[0]); i++)
+        if (strcasecmp(name, wrappers[i]) == 0)
+            return true;
+    return false;
+}
+
 static bool calls_maintained(const kt_call_list *calls)
 {
     size_t i;
     bool wrote = false;
 
     for (i = 0; i < calls->len; i++) {
-        if (name_is_code_edit(calls->items[i].name) ||
-            text_is_patch(calls->items[i].text)) {
+        const kt_call *call = &calls->items[i];
+        if (name_is_code_edit(call->name)) {
             wrote = false;
-        } else if (text_has_tree_write(calls->items[i].name) ||
-                   text_has_tree_write(calls->items[i].text)) {
-            wrote = true;
+        } else if (text_has_tree_write(call->name)) {
+            kt_json_t *args = kt_json_parse(call->text, strlen(call->text), NULL, 0);
+            if (!kt_json_get_bool(args, "dry_run", false))
+                wrote = true;
+            kt_json_free(args);
+        } else if (runs_commands(call->name)) {
+            kt_json_t *args = kt_json_parse(call->text, strlen(call->text), NULL, 0);
+            const kt_json_t *params = kt_json_object_get(args, "params");
+            const char *nested = kt_json_get_string(params, "name");
+            const char *command = kt_json_get_string(args, "command");
+            if (!command)
+                command = kt_json_get_string(args, "cmd");
+            if (!command)
+                command = call->text;
+            if (nested && text_has_tree_write(nested)) {
+                if (!kt_json_get_bool(kt_json_object_get(params, "arguments"),
+                                      "dry_run", false))
+                    wrote = true;
+            } else if (text_is_patch(command)) {
+                wrote = false;
+            } else if (text_has_tree_write(command) &&
+                       strstr(command, "--dry-run") == NULL) {
+                wrote = true;
+            }
+            kt_json_free(args);
         }
     }
     return wrote;

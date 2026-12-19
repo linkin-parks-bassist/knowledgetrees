@@ -316,7 +316,9 @@ trees as lookup roots or widening access.
 The turn-end hook asks for one frontier-maintenance pass, at most once per five
 minutes per session (`KT_HOOK_MAINTENANCE_INTERVAL`, default 300 seconds). Where
 transcript support exists, it skips turns that already maintained the tree after
-the last edit; Copilot uses the rate limit alone. The continuation asks the agent
+the last edit. Direct MCP previews (`dry_run: true`) and searches that quote
+write commands do not count as maintenance. Copilot uses the rate limit alone.
+The continuation asks the agent
 to reconcile affected answers, establish missing owners, review status and audit
 signals, and remove completed plan steps. It never edits knowledge itself, grants
 no authority, prevents reminder loops, and fails open on hook errors.

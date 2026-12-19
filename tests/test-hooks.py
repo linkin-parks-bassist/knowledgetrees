@@ -181,17 +181,20 @@ def main():
         # A turn that already wrote the tree after its last code edit needs no reminder.
         transcript = Path(temporary) / "transcript.jsonl"
 
-        def claude_turn(*names):
+        def claude_turn(*names, command="kt rewrite local:x.md HASH body", dry_run=False):
             entries = [{"type": "user", "message": {"role": "user", "content": "earlier task"}},
                        {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "mcp__knowledgetrees__add", "input": {}}]}},
                        {"type": "user", "message": {"role": "user", "content": "current task"}}]
             for name in names:
-                entries.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": {"command": "kt rewrite local:x.md HASH body" if name == "Bash" else ""}}]}})
+                args = {"command": command} if name == "Bash" else {"dry_run": dry_run}
+                entries.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": args}]}})
                 entries.append({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}})
             transcript.write_text("\n".join(map(json.dumps, entries)) + "\n")
             return run("claude", "stop", {"session_id": "claude-transcript", "stop_hook_active": False, "transcript_path": str(transcript)})
         assert claude_turn("Edit", "mcp__knowledgetrees__rewrite") == {}
         assert claude_turn("Edit", "Bash", "Read") == {}, "shell kt writes count and reads do not undo them"
+        assert reminded(claude_turn("Bash", command="kt rm local:x.md --expect HASH --dry-run"))
+        assert reminded(claude_turn("mcp__knowledgetrees__rewrite", dry_run=True))
         assert reminded(claude_turn("mcp__knowledgetrees__rewrite", "Write")), "code edits after the tree write"
         assert reminded(claude_turn()), "direction-only turns still get a reminder"
         assert reminded(run("claude", "stop", {"session_id": "claude-transcript", "stop_hook_active": False,
@@ -205,6 +208,26 @@ def main():
         assert codex_turn("*** Begin Patch", '{"method":"tools/call","params":{"name":"mcp__knowledgetrees__rewrite"}}') == {}
         assert reminded(codex_turn('{"name":"mcp__knowledgetrees__rewrite"}', "apply_patch <<EOF"))
         assert reminded(codex_turn("ls kt_rewriter_notes")), "only exact kt tool names count"
+        assert reminded(codex_turn('{"method":"tools/call","params":{"name":"mcp__knowledgetrees__rewrite","arguments":{"dry_run":true}}}'))
+        for preview in (True, False):
+            transcript.write_text("\n".join(map(json.dumps, [
+                {"type": "event_msg", "payload": {"type": "task_started"}},
+                {"type": "response_item", "payload": {"type": "function_call",
+                 "name": "mcp__knowledgetrees__add",
+                 "arguments": json.dumps({"dry_run": preview, "answer": "Use apply_patch."})}},
+            ])) + "\n")
+            result = run("codex", "stop", {"session_id": "codex-direct", "stop_hook_active": False,
+                                           "transcript_path": str(transcript)})
+            assert reminded(result) == preview
+        write = {"name": "knowledgetrees_rewrite", "input": {"answer": "Use apply_patch and dry_run: true."}}
+        preview = {"name": "knowledgetrees_mv", "input": {"dry_run": True}}
+        search = {"name": "grep", "input": {"pattern": "knowledgetrees.add or kt rewrite"}}
+        for index, (calls, expected) in enumerate([
+            ([search], True), ([preview], True), ([write, preview], False),
+            ([write, {"name": "patch"}, preview], True),
+            ([write, {"name": "knowledgetrees_grep", "input": {"pattern": "apply_patch"}}], False),
+        ]):
+            assert reminded(run("opencode", "stop", {"sessionID": f"oc-classify-{index}", "tools": calls})) == expected
         assert run("opencode", "stop", {"sessionID": "oc-tools", "tools": [{"name": "edit"}, {"name": "knowledgetrees_rewrite"}]}) == {}
         del env["KT_HOOK_MAINTENANCE_INTERVAL"]
         assert run("codex", "after", {"session_id": "silent", "tool_response": ""}) == {}

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-02T09:39:45+00:00"
+revised_at: "2026-12-19T06:04:00+00:00"
 ---
 
 Install startup context and turn-end maintenance reminders with the knowledge-tree
@@ -78,7 +78,7 @@ A turn gets no reminder when either of these holds:
   reminded, because user guidance often belongs in a leaf.
 - **Already maintained:** the turn wrote the tree (a `knowledgetrees.rewrite`,
   `knowledgetrees.add`, `knowledgetrees.rm`, `knowledgetrees.mv`, `knowledgetrees.combine`, `knowledgetrees.renew`, or `knowledgetrees.undo` call under any
-  MCP prefix, or a `kt rewrite|add|rm|mv|combine|renew` shell command) and made no
+  MCP prefix, or a `kt rewrite|add|rm|mv|combine|renew|undo` shell command) and made no
   code edit afterward (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, OpenCode
   `edit`/`write`/`patch`/`multiedit`, or an `apply_patch` patch). Shell commands and
   reads after the tree write do not count as edits, but an edit to any file does,
@@ -88,6 +88,13 @@ A turn gets no reminder when either of these holds:
   `task_started` event (Codex); the OpenCode plugin reports the calls it saw since
   the last non-synthetic user message. Copilot has no parsed transcript, so only the
   rate limit applies to it.
+
+The hook infers writes from calls, so it cannot confirm that a command succeeded.
+Direct MCP calls and JSON `tools/call` requests with `dry_run: true` leave the
+previous maintenance decision unchanged. The hook ignores command examples in
+leaf bodies and search inputs. For execution wrappers it scans command text
+heuristically, treating a command containing `--dry-run` as insufficient evidence
+of a write even when the same command runs several operations.
 
 A reminder costs one extra model turn. It never loops: Claude Code and Codex let the
 stop through when `stop_hook_active` is true (Claude Code sets it on the stop after a
