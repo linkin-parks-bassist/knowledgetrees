@@ -317,16 +317,17 @@ The turn-end hook asks for one frontier-maintenance pass, at most once per five
 minutes per session (`KT_HOOK_MAINTENANCE_INTERVAL`, default 300 seconds). Where
 transcript support exists, it skips turns that already maintained the tree after
 the last edit. Direct MCP previews (`dry_run: true`) and searches that quote
-write commands do not count as maintenance. Copilot uses the rate limit alone.
+write commands do not count as maintenance. Copilot CLI supplies tool executions
+through its session transcript. If the transcript has not flushed by `agentStop`,
+the rate limit still applies and a fast write can receive an extra reminder.
 The continuation asks the agent
 to reconcile affected answers, establish missing owners, review status and audit
 signals, and remove completed plan steps. It never edits knowledge itself, grants
 no authority, prevents reminder loops, and fails open on hook errors.
 
-Claude Code maintenance delivery has been observed live. Fresh-harness checks of
-the installed MCP/access flows and startup brown response, plus live maintenance
-delivery in Codex, Copilot CLI, and OpenCode, remain validation work. Protocol and
-adapter tests do not establish that a running client loaded the installed build.
+Fresh CLI sessions with a local scripted inference endpoint verified startup,
+MCP writes, reminder delivery and same-session rate limiting in all four clients.
+Scripted responses cannot establish how a model reacts to a brown notice.
 See [hook contracts and limits](example/how/to/use/knowledgetree/hooks.md).
 
 ### Why skills appear after installation

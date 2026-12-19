@@ -219,6 +219,22 @@ def main():
             result = run("codex", "stop", {"session_id": "codex-direct", "stop_hook_active": False,
                                            "transcript_path": str(transcript)})
             assert reminded(result) == preview
+            for namespace in ("mcp__knowledgetrees", "mcp__other"):
+                transcript.write_text("\n".join(map(json.dumps, [
+                    {"type": "event_msg", "payload": {"type": "task_started"}},
+                    {"type": "response_item", "payload": {"type": "function_call",
+                     "namespace": namespace, "name": "add", "arguments": json.dumps({"dry_run": preview})}},
+                ])) + "\n")
+                assert reminded(run("codex", "stop", {"session_id": "split", "stop_hook_active": False,
+                    "transcript_path": str(transcript)})) == (preview or namespace == "mcp__other")
+            events = [{"type": "user.message"}, {"type": "tool.execution_start",
+                       "data": {"toolName": "knowledgetrees-add", "arguments": {"dry_run": preview}}},
+                      {"type": "assistant.turn_start"}]
+            for extra in ([], [{"type": "user.message"}], [{"type": "session.shutdown"}],
+                          [{"type": "tool.execution_start", "data": {"toolName": "edit"}}]):
+                transcript.write_text("\n".join(map(json.dumps, events + extra)) + "\n")
+                assert reminded(run("copilot", "stop", {"sessionId": "copilot-direct",
+                    "stop_hook_active": False, "transcriptPath": str(transcript)})) == (preview or bool(extra))
         write = {"name": "knowledgetrees_rewrite", "input": {"answer": "Use apply_patch and dry_run: true."}}
         preview = {"name": "knowledgetrees_mv", "input": {"dry_run": True}}
         search = {"name": "grep", "input": {"pattern": "knowledgetrees.add or kt rewrite"}}

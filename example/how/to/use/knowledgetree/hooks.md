@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-19T06:04:00+00:00"
+revised_at: "2026-12-19T13:58:34+00:00"
 ---
 
 Install startup context and turn-end maintenance reminders with the knowledge-tree
@@ -12,7 +12,7 @@ given.
 The native handler is `~/.knowledge/.tools/kt-hooks`. Claude Code
 definitions (`SessionStart`, `Stop`) merge into `~/.claude/settings.json`; Codex
 definitions (`SessionStart`, `Stop`) merge into `~/.codex/hooks.json`; OpenCode loads
-`~/.config/opencode/plugins/knowledgetrees.js`; Copilot CLI loads
+the configured knowledge-tree plugin (V2 package or V1 JavaScript file); Copilot CLI loads
 `~/.copilot/hooks/knowledgetrees.json` (`sessionStart`, `agentStop`). Unrelated hooks
 remain intact and reinstalling never duplicates a managed definition. Reinstalling
 removes this project's formerly managed prompt, post-tool, and failure hooks while
@@ -83,11 +83,12 @@ A turn gets no reminder when either of these holds:
   `edit`/`write`/`patch`/`multiedit`, or an `apply_patch` patch). Shell commands and
   reads after the tree write do not count as edits, but an edit to any file does,
   even outside the working directory (for example a harness memory file). Claude
-  Code and Codex turns are read from a bounded 4 MiB tail of the hook payload's
-  `transcript_path`, starting at the last real user message (Claude Code) or
-  `task_started` event (Codex); the OpenCode plugin reports the calls it saw since
-  the last non-synthetic user message. Copilot has no parsed transcript, so only the
-  rate limit applies to it.
+  Code, Codex and Copilot use the last 4 MiB of the transcript. Claude Code starts
+  at the latest real user message. Codex starts at `task_started` and accepts
+  separate MCP namespace and name fields. Copilot reads `tool.execution_start`
+  after `user.message` and discards writes at `session.shutdown`. A fast Copilot
+  turn can finish before `transcriptPath` is flushed, so it can receive an extra
+  reminder. OpenCode reports calls since the last user prompt.
 
 The hook infers writes from calls, so it cannot confirm that a command succeeded.
 Direct MCP calls and JSON `tools/call` requests with `dry_run: true` leave the
@@ -105,17 +106,11 @@ session id, broken state store, or hook error fails open and lets the agent stop
 unreadable or unrecognized transcript falls back to the rate limit alone. Transcript
 formats are undocumented and may change. If OpenCode cannot deliver the prompt, that
 reminder is lost and the next idle passes. The reminder grants no write permission.
-Claude Code behavior was observed live; Codex `Stop`, Copilot `agentStop`, and
-OpenCode `session.idle` delivery are covered by protocol and adapter tests only.
+Fresh sessions in all four CLIs delivered one maintenance continuation and
+suppressed a second reminder on immediate resume with scripted local responses.
+The checks used trusted fixture hooks and isolated configuration.
 
-No managed hook watches prompts or tool results or applies failure heuristics. The
-shared handler retains dormant failure-reminder code, but the installed harness
-definitions and OpenCode adapter do not invoke it.
-
-Review Claude Code and Codex definitions with `/hooks`. Restart OpenCode and start a
-fresh Copilot CLI session after updating adapters. Startup always uses the exact
-current-directory root and normal access policy; it never searches parent
-directories or widens access.
+Review trusted hooks with `/hooks` in Claude Code and Codex. Start a fresh session after updating adapters.
 
 Source: `tools/kt-hooks`, `tools/kt-opencode.mjs`, `install`,
 `tests/test-hooks.py`, `tests/test-install.py`, and

@@ -752,6 +752,12 @@ static bool entry_turn_start(const kt_json_t *entry)
 {
     const char *type = kt_json_get_string(entry, "type");
 
+    /* A resumed Copilot session can still show only the previous run on
+     * disk. Discard its writes even before the next user message flushes. */
+    if (type && (strcmp(type, "user.message") == 0 ||
+                 strcmp(type, "session.shutdown") == 0))
+        return true;
+
     if (type != NULL && strcmp(type, "user") == 0) {
         const kt_json_t *content;
         size_t i;
@@ -794,6 +800,15 @@ static bool entry_turn_start(const kt_json_t *entry)
 static int entry_calls(const kt_json_t *entry, kt_call_list *calls)
 {
     const char *type = kt_json_get_string(entry, "type");
+
+    if (type && strcmp(type, "tool.execution_start") == 0) {
+        const kt_json_t *data = kt_json_object_get(entry, "data");
+        const char *tool = kt_json_get_string(data, "toolName");
+        if (!tool)
+            return 0;
+        return calls_push(calls, kt_strdup(tool),
+                          json_to_py_string(kt_json_object_get(data, "arguments"), ""));
+    }
 
     if (type != NULL && strcmp(type, "assistant") == 0) {
         const kt_json_t *content;
@@ -856,7 +871,16 @@ static int entry_calls(const kt_json_t *entry, kt_call_list *calls)
                     arguments_value = kt_json_object_get(payload, "arguments");
                     input_value = arguments_value;
                 }
-                name = json_to_py_string(name_value, "");
+                const char *ns = kt_json_get_string(payload, "namespace");
+                const char *tool = kt_json_get_string(payload, "name");
+                if (ns && strcmp(ns, "mcp__knowledgetrees") == 0 && tool) {
+                    size_t size = sizeof("knowledgetrees.") + strlen(tool);
+                    name = malloc(size);
+                    if (name)
+                        snprintf(name, size, "knowledgetrees.%s", tool);
+                } else {
+                    name = json_to_py_string(name_value, "");
+                }
                 text = json_to_py_string(input_value, "");
                 if (calls_push(calls, name, text) != 0)
                     return -1;
