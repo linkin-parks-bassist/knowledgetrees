@@ -447,7 +447,8 @@ static const command_help COMMAND_HELP[] = {
     { "open",
       "usage: kt open [-h] [--raw] [--json] [--refs DEPTH]\n"
       "               [--refs-budget BYTES] path",
-      "read a leaf with marked inline expansions; --raw preserves source",
+      "read a leaf with marked inline expansions; --raw preserves source\n"
+      "A mistyped address may suggest nearby leaves. Retry with the intended address.",
       "  --raw                 read stored source without expanding inline references\n"
       "  --json                return source, rendered answer, revision and inline dependencies\n"
       "  --refs DEPTH          also append whole referenced leaves to DEPTH hops (1-8)\n"

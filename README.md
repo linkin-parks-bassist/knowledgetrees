@@ -176,6 +176,10 @@ front matter and timestamps. Yellow or brown owners and imports carry notices.
 There are no partial reads, ranges, paging, or truncation. Search excerpts select
 candidates; they are not reads and supply no rewrite hash.
 
+If you mistype a path, `kt open` and `knowledgetrees.read` can suggest up to three
+accessible addresses. For example, `kt open local:where/am/ii.md` can suggest
+`local:where/am/i.md`. The read still fails, so retry with the address you meant.
+
 Compose direct answers from focused owning leaves with inlining. Shared knowledge
 stays in one canonical owner, composing source leaves stay short, and each read
 shows the imported owners and revisions for provenance. A standalone directive

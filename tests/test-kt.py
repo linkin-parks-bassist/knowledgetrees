@@ -57,6 +57,27 @@ def main():
             assert not result.stderr or result.stderr.endswith("\n"), (args, result.stderr)
             return result.stdout
 
+        def miss(address):
+            result = subprocess.run([str(SCRIPT), "open", address], cwd=project,
+                                    env=env, text=True, capture_output=True)
+            assert result.returncode == 2 and not result.stdout, result
+            assert "no such leaf" in result.stderr and "Revision:" not in result.stderr
+            return result.stderr
+
+        for typo in ("leavesx", "leave", "leavesz.md", "leavse.md", "Leaves"):
+            hint = miss("local:how/to/add/knowledge/" + typo)
+            assert "local:" + leaf in hint and "global:" not in hint, hint
+        hint = miss("how/to/adc/knowledge/leaves.md")
+        assert "local:" + leaf in hint and "global:" + leaf in hint, hint
+        assert "Did you mean" not in miss("local:where/is/compielr.md")
+        assert "Did you mean" not in miss("global:unrelated.md")
+        for suffix in "abcd":
+            (local / f"near{suffix}.md").write_text("Unopened.\n")
+        hint = miss("local:near.md")
+        assert hint.count("local:near") == 3 and "local:neard.md" not in hint, hint
+        for suffix in "abcd":
+            (local / f"near{suffix}.md").unlink()
+
         result = run("add", "How to do the thing?", "Do it carefully.")
         captured = local / "how/to/do/the/thing.md"
         assert result == "" and captured.is_file()

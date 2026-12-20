@@ -1053,7 +1053,67 @@ static void resolver_init(kt_leaf_resolver *resolver,
 /* resolve_leaf: label, project: alias or absolute .md path             */
 /* ------------------------------------------------------------------ */
 
-static int resolve_leaf(kt_query_session *session, const char *value,
+/* One insertion, deletion, substitution or adjacent swap in the path stem.
+ * Compare only the suffix after the first mismatch, even for long paths. */
+static int nearby_stem(const char *a, size_t n, const char *b, size_t m)
+{
+    if (n > m)
+        return nearby_stem(b, m, a, n);
+    if (m - n > 1)
+        return 0;
+    size_t i = 0;
+    while (i < n && a[i] == b[i])
+        i++;
+    if (m > n)
+        return memcmp(a + i, b + i + 1, n - i) == 0;
+    if (i == n)
+        return 0;
+    if (memcmp(a + i + 1, b + i + 1, n - i - 1) == 0)
+        return 1;
+    return i + 1 < n && a[i] == b[i + 1] && a[i + 1] == b[i] &&
+           memcmp(a + i + 2, b + i + 2, n - i - 2) == 0;
+}
+
+/* Only explicit reads get hints. Reuse the exact lookup's root selection
+ * and the search inventory; a miss must never open another leaf. */
+static void missing_leaf(kt_query_session *session, const kt_strvec *roots,
+                         const char *relative, char **error)
+{
+    kt_strbuf hints = KT_STRBUF_INIT;
+    size_t count = 0;
+    size_t len = strlen(relative) - (ends_with_md(relative) ? 3 : 0);
+
+    for (size_t i = 0; len && i < roots->len && count < 3; i++) {
+        kt_cache_inventory_t inventory;
+        if (kt_cache_inventory(session->cache, roots->items[i], &inventory,
+                               NULL) != 0)
+            continue;
+        size_t prefix = strlen(inventory.root);
+        for (size_t j = 0; j < inventory.count && count < 3; j++) {
+            const char *path = inventory.paths[j];
+            const char *name = path + prefix;
+            if (*name == '/')
+                name++;
+            if (!nearby_stem(relative, len, name, strlen(name) - 3) ||
+                    !session_allows(session, path))
+                continue;
+            kt_leaf_error ignored;
+            char *address = NULL;
+            if (session_address_for(session, path, &address, &ignored) != KT_LEAF_OK)
+                continue;
+            if (!strpbrk(address, "\r\n\033") &&
+                    kt_strbuf_appendf(&hints, "%s'%s'",
+                                      count ? " or " : ". Did you mean ", address) == 0)
+                count++;
+            free(address);
+        }
+    }
+    query_error(error, "kt: no such leaf%s%s", count ? hints.data : "",
+                count ? "?" : "");
+    kt_strbuf_free(&hints);
+}
+
+static int resolve_leaf(kt_query_session *session, const char *value, int suggest,
                         char **out, char **error)
 {
     kt_roots_t allowed = { NULL, 0 };
@@ -1235,7 +1295,10 @@ static int resolve_leaf(kt_query_session *session, const char *value,
             goto done;
         }
     }
-    query_error(error, "kt: no such leaf");
+    if (suggest)
+        missing_leaf(session, &search, relative, error);
+    else
+        query_error(error, "kt: no such leaf");
 
 done:
     free(qualified_root);
@@ -4424,7 +4487,7 @@ int kt_cmd_open(const kt_query_options_t *options, const char *address,
     if (session_begin(&session, options, error) != 0)
         return KT_QUERY_ERROR;
     {
-        int resolve_status = resolve_leaf(&session, address, &path, error);
+        int resolve_status = resolve_leaf(&session, address, 1, &path, error);
         if (resolve_status != 0) {
             status = resolve_status == KT_QUERY_ACCESS
                    ? KT_QUERY_ACCESS : KT_QUERY_ERROR;
@@ -4697,7 +4760,7 @@ int kt_cmd_info(const kt_query_options_t *options, int no_prove, int tool_args,
     {
         int resolve_status = resolve_leaf(&session,
                                           "global:how/to/use/knowledgetrees.md",
-                                          &procedure, error);
+                                          0, &procedure, error);
         const kt_cache_leaf_t *entry = NULL;
         char *cache_error_message = NULL;
         if (resolve_status != 0) {
@@ -4788,7 +4851,7 @@ int kt_cmd_info(const kt_query_options_t *options, int no_prove, int tool_args,
             goto done;
         }
         resolve_status = resolve_leaf(&session, "global:where/am/i.md",
-                                      &global_orientation, error);
+                                      0, &global_orientation, error);
         if (resolve_status != 0) {
             (void)kt_strbuf_appendf(out,
                                     "=== global orientation unavailable: %s "

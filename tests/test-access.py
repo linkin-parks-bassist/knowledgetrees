@@ -68,6 +68,10 @@ def check_owner_matching(base):
         assert actual == code, (candidate, actual, stderr)
         if reason is not None:
             assert reason in stderr, (candidate, stderr)
+    code, stderr = access("parent:privat/leaf.md")
+    assert code == 2 and "private/leaf.md" not in stderr, stderr
+    code, stderr = access("private:lefa.md")
+    assert code == 3 and "Did you mean" not in stderr, stderr
     # A query-local view still resolves links on each check: no stale grant may
     # survive retargeting a previously allowed path into a denied subtree.
     link = parent / "link"

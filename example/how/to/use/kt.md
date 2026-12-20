@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-18T10:12:39+00:00"
+revised_at: "2026-12-20T06:03:53+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -78,7 +78,10 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
 - Inlining: standalone `![[address]]` lines expand in marked regions, with access checks and cycle protection. `knowledgetrees.read(raw=true)` or `kt open --raw` reads source. `kt open --json` returns source, rendering, owner revision and imported revisions; `--refs N` appends referenced leaves (`how/to/read/a/leaf/with/its/references.md`). Rewrite source and preserve directives. Checks, proofs, audits, growth and search never expand references. Syntax, limits and move safety: `how/to/inline/knowledge/leaves.md`.
 - Read: copy a returned address exactly into `kt open ADDRESS` (add `--lean`, as in `kt --lean open ADDRESS`, for the tools' output: answer body only, with a notice leading yellow or brown leaves; `--lean` also works on question lookups, `find`, and `info`). `local:PATH`
   selects only the current project; `global:PATH` selects only global knowledge.
-  A qualified read never falls back to another root. General kt procedures normally
+  A qualified read never falls back to another root. On a path typo, `kt open`
+  and `knowledgetrees.read` can suggest up to three accessible addresses within
+  the search scope. Retry with the intended address to get the answer and revision.
+  General kt procedures normally
   live globally: `kt open global:how/to/rewrite/a/knowledge/leaf.md`.
   An external `ROOT:PATH` uses a configured canonical root identity from `kt roots`;
   it cannot substitute for registration/access. An absolute leaf filename has no colon.

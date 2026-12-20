@@ -210,6 +210,9 @@ def main():
         assert error and "exists" in text.lower(), "init refuses an existing tree"
         error, text = tool("add", question="what is movable", answer="Move me.", scope="local")
         assert not error
+        error, text = tool("read", address="local:what/is/movabl.md")
+        assert error and "local:what/is/movable.md" in text, text
+        assert "Move me." not in text and "Revision:" not in text
         error, text = tool("read", address="local:what/is/movable.md")
         move_revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
         error, text = tool("mv", source="local:what/is/movable.md", destination="local:what/is/moved.md",
@@ -218,6 +221,8 @@ def main():
         error, text = tool("mv", source="local:what/is/movable.md", destination="local:what/is/moved.md",
                            revision=move_revision)
         assert not error and (project / ".knowledge/what/is/moved.md").exists()
+        error, text = tool("read", address="local:what/is/movabl.md")
+        assert error and "movable.md" not in text, text
         error, text = tool("read", address="local:what/is/moved.md")
         remove_revision = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
         error, text = tool("rm", address="local:what/is/moved.md", revision=remove_revision, dry_run=True)
