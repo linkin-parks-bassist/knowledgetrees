@@ -762,6 +762,23 @@ def main():
         client.stdin.close()
         assert client.wait(timeout=10) == 0
 
+        # A client that advertises elicitation but never answers must not wedge the tool call.
+        client, send, receive = start_client({"elicitation": {}}, {"KT_ELICITATION_TIMEOUT_SECONDS": "0.2"})
+        before = grants()
+        identifier = ask(base_extra)
+        prompt = receive()
+        assert prompt["method"] == "elicitation/create"
+        reply = receive()
+        assert reply["id"] == identifier and not reply["result"]["isError"]
+        assert "did not answer" in reply["result"]["content"][0]["text"]
+        assert "knowledgetrees.access_confirm" in reply["result"]["content"][0]["text"] and grants() == before
+        # A late response after the timeout is ignored rather than answered as an unknown request.
+        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "cancel"}})
+        send({"jsonrpc": "2.0", "id": 998, "method": "ping"})
+        assert receive() == {"jsonrpc": "2.0", "id": 998, "result": {}}
+        client.stdin.close()
+        assert client.wait(timeout=10) == 0
+
         # A client without elicitation gets an MCP-native pending continuation instead of a shell command.
         client, send, receive = start_client({})
         identifier = ask(base_extra)

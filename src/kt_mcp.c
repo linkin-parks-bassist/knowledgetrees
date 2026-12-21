@@ -27,6 +27,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -36,6 +37,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 #define KT_MCP_PROTOCOL "2025-06-18"
@@ -5258,36 +5260,161 @@ static void send_parse_error(void)
     send_json_value(reply);
 }
 
+static char *g_input_buffer;
+static size_t g_input_length;
+static size_t g_input_capacity;
+static int g_input_eof;
+static int g_input_timed_out;
+
+static int input_buffer_append(const char *data, size_t count)
+{
+    if (g_input_length + count + 1 > g_input_capacity) {
+        size_t capacity = g_input_capacity != 0 ? g_input_capacity : 4096;
+        char *grown;
+        while (capacity < g_input_length + count + 1)
+            capacity *= 2;
+        grown = realloc(g_input_buffer, capacity);
+        if (grown == NULL)
+            return -1;
+        g_input_buffer = grown;
+        g_input_capacity = capacity;
+    }
+    memcpy(g_input_buffer + g_input_length, data, count);
+    g_input_length += count;
+    g_input_buffer[g_input_length] = '\0';
+    return 0;
+}
+
+static void input_buffer_consume(size_t count)
+{
+    if (count >= g_input_length) {
+        g_input_length = 0;
+        return;
+    }
+    memmove(g_input_buffer, g_input_buffer + count, g_input_length - count);
+    g_input_length -= count;
+    g_input_buffer[g_input_length] = '\0';
+}
+
+static kt_json_t *read_message_bounded(int timeout_ms)
+{
+    struct timespec started;
+    int has_deadline = timeout_ms >= 0;
+
+    g_input_timed_out = 0;
+    if (has_deadline)
+        (void)clock_gettime(CLOCK_MONOTONIC, &started);
+    for (;;) {
+        char *newline = g_input_length > 0
+                      ? memchr(g_input_buffer, '\n', g_input_length) : NULL;
+
+        if (newline != NULL || (g_input_eof && g_input_length > 0)) {
+            size_t count = newline != NULL
+                         ? (size_t)(newline - g_input_buffer) + 1
+                         : g_input_length;
+            char *line = malloc(count + 1);
+            size_t index;
+            int blank = 1;
+            kt_json_t *message;
+
+            if (line == NULL) {
+                input_buffer_consume(count);
+                return NULL;
+            }
+            memcpy(line, g_input_buffer, count);
+            line[count] = '\0';
+            input_buffer_consume(count);
+            for (index = 0; index < count; index++) {
+                if (!isspace((unsigned char)line[index])) {
+                    blank = 0;
+                    break;
+                }
+            }
+            if (blank) {
+                free(line);
+                continue;
+            }
+            message = kt_json_parse(line, count, NULL, 0);
+            if (message == NULL || kt_json_type(message) != KT_JSON_OBJECT) {
+                kt_json_free(message);
+                send_parse_error();
+                free(line);
+                continue;
+            }
+            free(line);
+            return message;
+        }
+        if (g_input_eof)
+            return NULL;
+        {
+            int poll_timeout = -1;
+            struct pollfd descriptor;
+            int ready;
+            char chunk[4096];
+            ssize_t got;
+
+            if (has_deadline) {
+                struct timespec now;
+                double elapsed;
+                double remaining;
+                (void)clock_gettime(CLOCK_MONOTONIC, &now);
+                elapsed = (double)(now.tv_sec - started.tv_sec) +
+                          (double)(now.tv_nsec - started.tv_nsec) / 1e9;
+                remaining = (double)timeout_ms / 1000.0 - elapsed;
+                if (remaining <= 0) {
+                    g_input_timed_out = 1;
+                    return NULL;
+                }
+                poll_timeout = (int)(remaining * 1000.0);
+                if (poll_timeout < 1)
+                    poll_timeout = 1;
+            }
+            descriptor.fd = STDIN_FILENO;
+            descriptor.events = POLLIN;
+            descriptor.revents = 0;
+            ready = poll(&descriptor, 1, poll_timeout);
+            if (ready < 0) {
+                if (errno == EINTR)
+                    continue;
+                return NULL;
+            }
+            if (ready == 0)
+                continue;
+            got = read(STDIN_FILENO, chunk, sizeof(chunk));
+            if (got < 0) {
+                if (errno == EINTR)
+                    continue;
+                return NULL;
+            }
+            if (got == 0) {
+                g_input_eof = 1;
+                continue;
+            }
+            if (input_buffer_append(chunk, (size_t)got) != 0)
+                return NULL;
+        }
+    }
+}
+
 static kt_json_t *read_message(void)
 {
-    char *line = NULL;
-    size_t capacity = 0;
-    ssize_t count;
+    return read_message_bounded(-1);
+}
 
-    while ((count = getline(&line, &capacity, stdin)) >= 0) {
-        size_t index;
-        int blank = 1;
-        kt_json_t *message;
+static int elicitation_timeout_ms(void)
+{
+    const char *value = getenv("KT_ELICITATION_TIMEOUT_SECONDS");
+    char *end = NULL;
+    double seconds;
 
-        for (index = 0; index < (size_t)count; index++) {
-            if (!isspace((unsigned char)line[index])) {
-                blank = 0;
-                break;
-            }
-        }
-        if (blank)
-            continue;
-        message = kt_json_parse(line, (size_t)count, NULL, 0);
-        if (message == NULL || kt_json_type(message) != KT_JSON_OBJECT) {
-            kt_json_free(message);
-            send_parse_error();
-            continue;
-        }
-        free(line);
-        return message;
+    if (value != NULL && *value != '\0') {
+        seconds = strtod(value, &end);
+        if (end != value && end != NULL && *end == '\0' &&
+                isfinite(seconds) && seconds >= 0.0 &&
+                seconds < 3600.0)
+            return (int)(seconds * 1000.0);
     }
-    free(line);
-    return NULL;
+    return 120000;
 }
 
 static int message_has_result_or_error(const kt_json_t *message)
@@ -5301,13 +5428,43 @@ static int message_has_result_or_error(const kt_json_t *message)
 
 static kt_json_t *read_response(const char *identifier, char **error)
 {
+    int timeout_ms = elicitation_timeout_ms();
+    struct timespec started;
+
+    (void)clock_gettime(CLOCK_MONOTONIC, &started);
     for (;;) {
-        kt_json_t *message = read_message();
+        struct timespec now;
+        double elapsed;
+        int remaining = timeout_ms;
+        kt_json_t *message;
         kt_json_t *id;
         const char *method;
 
+        if (timeout_ms >= 0) {
+            (void)clock_gettime(CLOCK_MONOTONIC, &now);
+            elapsed = (double)(now.tv_sec - started.tv_sec) +
+                      (double)(now.tv_nsec - started.tv_nsec) / 1e9;
+            remaining = timeout_ms - (int)(elapsed * 1000.0);
+            if (remaining <= 0) {
+                char detail[160];
+                snprintf(detail, sizeof(detail),
+                         "the MCP client did not answer the approval prompt within %.1f seconds",
+                         (double)timeout_ms / 1000.0);
+                fail(error, "%s", detail);
+                return NULL;
+            }
+        }
+        message = read_message_bounded(remaining);
         if (message == NULL) {
-            fail(error, "the client disconnected during the approval prompt");
+            if (g_input_timed_out) {
+                char detail[160];
+                snprintf(detail, sizeof(detail),
+                         "the MCP client did not answer the approval prompt within %.1f seconds",
+                         (double)timeout_ms / 1000.0);
+                fail(error, "%s", detail);
+            } else {
+                fail(error, "the client disconnected during the approval prompt");
+            }
             return NULL;
         }
         id = kt_json_object_get(message, "id");
@@ -7351,6 +7508,12 @@ int kt_mcp_main(int argc, char **argv)
 
         if (message == NULL)
             break;
+        if (kt_json_get_string(message, "method") == NULL &&
+                message_has_result_or_error(message)) {
+            /* A late answer to an approval prompt that already timed out. */
+            kt_json_free(message);
+            continue;
+        }
         reply = respond(message);
         if (reply != NULL)
             send_json_value(reply);
