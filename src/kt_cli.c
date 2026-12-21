@@ -537,7 +537,7 @@ static const command_help COMMAND_HELP[] = {
     { "grep",
       "usage: kt grep [-h] [-E] [-i] [-l] [-C CONTEXT] [--limit LIMIT] [--json]\n"
       "               pattern",
-      "literal or regex text search across permitted roots (not semantic)",
+      "literal or regex search across permitted roots; matches full lines and displays excerpts",
       "  pattern               text to find; use -- before a pattern beginning with -\n"
       "  -E, --regex           treat the pattern as a regular expression\n"
       "  -i, --ignore-case     case-insensitive match\n"

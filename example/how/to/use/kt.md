@@ -54,7 +54,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   that is neither a command nor a question word (`how`, `where`, `when`, `what`,
   `why`, `who`, `which`, `does`, `is`) is searched as words with a note, matching
   `kt find`, rather than failing with usage output.
-- Exact text: `kt grep PATTERN` is a literal, case-sensitive text search over every permitted root, front matter included, printing `ADDRESS:LINE: text` (exit 1 on no match). `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps output. Use `--` before a pattern that starts with `-`. It respects root access like `kt find` and is not semantic; use it to find every place that states a fact.
+- Exact text: `kt grep PATTERN` searches complete stored lines in permitted roots, front matter included. It prints `ADDRESS:LINE: excerpt` around the first match per line (exit 1 on no match). Matching is literal and case-sensitive by default. `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps output. Use `--` before a pattern that starts with `-`.
 - Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` gives access back (user's terminal). Approvals whose tree no longer exists are dropped automatically.
 - Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT]` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with the reason and counts, without running proofs or writing anything.
@@ -84,7 +84,8 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   General kt procedures normally
   live globally: `kt open global:how/to/rewrite/a/knowledge/leaf.md`.
   An external `ROOT:PATH` uses a configured canonical root identity from `kt roots`;
-  it cannot substitute for registration/access. An absolute leaf filename has no colon.
+  the same absolute root qualifier works when the tree is displayed as `local`
+  or `global`. It cannot substitute for registration/access. An absolute leaf filename has no colon.
 - Proofs and leaf state: bare `kt prove` checks every accessible root. `kt prove --local` checks
   only the exact current-directory `.knowledge`; `kt prove --global` checks only
   global knowledge; `--root ROOT` selects another exact accessible tree. Exit 0

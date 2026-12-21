@@ -291,6 +291,17 @@ def main():
         error, text = tool("add", question="what is the global mcp fixture", answer="Global MCP fixture.",
                            root=str(global_root))
         assert not error and (global_root / "what/is/the/global/mcp/fixture.md").exists()
+        # Absolute tree addresses remain valid even when discovery displays
+        # the same directory as local or global.
+        for base, rel in [(global_root, "what/is/the/global/mcp/fixture.md"),
+                          (project / ".knowledge", "what/is/the/fixture.md")]:
+            absolute = f"{base.resolve()}:{rel}"
+            error, text = tool("read", address=absolute)
+            assert not error, text
+            digest = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
+            error, text = tool("rewrite", address=absolute, revision=digest,
+                               answer="Preview only.", dry_run=True)
+            assert not error and "Preview only." in text, text
         error, text = tool("add", question="what is invalid scope", answer="No.", scope="local",
                            root=str(global_root))
         assert error and "either scope or root" in text
@@ -533,10 +544,26 @@ def main():
         error, text = tool("access_confirm", request_id=pending_id, scope="project")
         assert not error and "explicit authorization" in text
         assert str(vaults["vault"].resolve()) in json.loads((root / "config.json").read_text())["projects"][str(project.resolve())]
+        long_path = vaults["vault"] / "long.md"
+        long_path.write_text("Initial text.\n")
+        long_address = f"{vaults['vault'].resolve()}:long.md"
+        for i in range(3):
+            error, text = tool("read", address=long_address)
+            assert not error, text
+            digest = re.search(r"^Revision: ([a-f0-9]{64})$", text, re.M).group(1)
+            marker = f"TrailingMarker{i}"
+            error, text = tool("rewrite", address=long_address, revision=digest,
+                               answer="α" * 4500 + " " + marker)
+            assert not error, text
+            error, text = tool("grep", pattern=marker)
+            assert not error and marker in text and long_address in text, text
+        long_path.unlink()
         error, text = tool("access_confirm", request_id=pending_id, scope="project")
         assert error and "already been used" in text
         error, text = tool("access_revoke", root=str(vaults["vault"]))
         assert not error
+        error, text = tool("read", address=f"{vaults['vault'].resolve()}:how/to/read.md")
+        assert error and "SECRET-vault" not in text, text
         error, text = tool("access_request", root=str(vaults["locked"]), reason="please")
         assert error and "denied" in text and "Do not work around" in text
         error, text = tool("access_request", root=str(vaults["hidden"]), reason="please")

@@ -55,6 +55,14 @@ def main():
         assert re.search(r"bread\.md:\d+: Proof the dough\.", with_context), with_context
         assert re.search(r"bread\.md:\d+- Bake at 220C\.", with_context), with_context
         assert "global:what/is/the/sauce.md:" in kt("grep", "Tomato")
+        long_line = project / ".knowledge/long.md"
+        long_line.write_text("é" * 1999 + "boundary" + "文" * 3000 + " LateMarker42\n")
+        assert "boundary" in kt("grep", "boundary")
+        assert "LateMarker42" in kt("grep", "-i", "latemarker42")
+        assert "LateMarker42" in kt("grep", "-E", r"LateMarker\d+$")
+        assert kt("grep", "-l", "LateMarker42").strip() == "local:long.md"
+        assert "no_matches" in kt("grep", "-E", "bo$", expected=1)
+        long_line.unlink()
         limited = kt("grep", "-E", ".", "--limit", "2")
         assert limited.count("\n") == 3 and "showing 2 of" in limited
         assert "no_matches" in kt("grep", "zzznope", expected=1)

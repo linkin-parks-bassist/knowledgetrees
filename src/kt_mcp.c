@@ -2004,7 +2004,7 @@ static kt_json_t *build_tools(void)
         if (append_tool(tools, make_tool(
                 "grep", "Exact text search",
                 "Literal (or regex) text search over leaf text in every readable root, like `kt grep`. Use it to find every "
-                "place that states a fact. Output is ADDRESS:LINE: text.",
+                "place that states a fact. Matches full lines and returns ADDRESS:LINE: excerpt.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
     }

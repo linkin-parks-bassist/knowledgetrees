@@ -1886,6 +1886,12 @@ kt_roots_t kt_root_aliases(const kt_access_config_t *config, const char *cwd)
         if (roots_push(&aliases, discovered.items[i].label,
                        discovered.items[i].path) != 0)
             goto fail;
+        /* A canonical address copied in another cwd must still resolve
+         * when this tree is displayed as local or global here. */
+        if (strcmp(discovered.items[i].label, discovered.items[i].path) != 0 &&
+            roots_setdefault(&aliases, discovered.items[i].path,
+                             discovered.items[i].path) != 0)
+            goto fail;
     }
     local = kt_local_root(cwd);
     global = kt_global_knowledge_root();

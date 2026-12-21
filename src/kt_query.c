@@ -2696,6 +2696,7 @@ int kt_cmd_find(const kt_query_options_t *options, const kt_strvec *terms,
 typedef struct {
     const char *start;
     size_t length;
+    size_t match_offset;
 } text_line;
 
 static int split_lines(const char *text, size_t length, text_line **out,
@@ -2753,7 +2754,7 @@ static int split_lines(const char *text, size_t length, text_line **out,
 }
 
 static int literal_match(const char *line, size_t length, const char *pattern,
-                         int ignore_case)
+                         int ignore_case, size_t *offset)
 {
     size_t pattern_length = strlen(pattern);
     size_t index;
@@ -2776,21 +2777,25 @@ static int literal_match(const char *line, size_t length, const char *pattern,
             if (first != second)
                 break;
         }
-        if (position == pattern_length)
+        if (position == pattern_length) {
+            *offset = index;
             return 1;
+        }
     }
     return 0;
 }
 
-static int regex_match(regex_t *regex, const char *line, size_t length)
+static int regex_match(regex_t *regex, const char *line, size_t length,
+                       size_t *offset)
 {
     regmatch_t match;
 
-    if (length > 4000)
-        length = 4000;
     match.rm_so = 0;
     match.rm_eo = (regoff_t)length;
-    return regexec(regex, line, 1, &match, REG_STARTEND) == 0;
+    if (regexec(regex, line, 1, &match, REG_STARTEND) != 0)
+        return 0;
+    *offset = (size_t)match.rm_so;
+    return 1;
 }
 
 static char *context_text(const text_line *line)
@@ -2798,6 +2803,27 @@ static char *context_text(const text_line *line)
     int has_text = 0;
     size_t index;
 
+    /* Clip only the displayed text. Keep late matches visible even in a
+     * single unbroken word, without splitting UTF-8 code points. */
+    if (line->length > 240) {
+        size_t start = line->match_offset > 64 ? line->match_offset - 64 : 0;
+        size_t end = start + 232;
+        kt_strbuf excerpt = KT_STRBUF_INIT;
+        if (end > line->length)
+            end = line->length;
+        while (start < end && ((unsigned char)line->start[start] & 0xc0) == 0x80)
+            start++;
+        while (end < line->length && end > start &&
+               ((unsigned char)line->start[end] & 0xc0) == 0x80)
+            end--;
+        if ((start && kt_strbuf_append(&excerpt, "… ") != 0) ||
+            kt_strbuf_append_len(&excerpt, line->start + start, end - start) != 0 ||
+            (end < line->length && kt_strbuf_append(&excerpt, " …") != 0)) {
+            kt_strbuf_free(&excerpt);
+            return NULL;
+        }
+        return kt_strbuf_detach(&excerpt);
+    }
     for (index = 0; index < line->length; index++) {
         if (!isspace((unsigned char)line->start[index])) {
             has_text = 1;
@@ -2957,13 +2983,13 @@ int kt_cmd_grep(const kt_query_options_t *options, const char *pattern,
                 goto done;
             }
             for (line_index = 0; line_index < line_count; line_index++) {
-                size_t search_length = lines[line_index].length > 4000
-                                     ? 4000 : lines[line_index].length;
+                text_line *line = &lines[line_index];
+                line->match_offset = 0;
                 int matched = have_regex
-                    ? regex_match(&compiled, lines[line_index].start,
-                                  search_length)
-                    : literal_match(lines[line_index].start, search_length,
-                                    pattern, ignore_case);
+                    ? regex_match(&compiled, line->start, line->length,
+                                  &line->match_offset)
+                    : literal_match(line->start, line->length, pattern,
+                                    ignore_case, &line->match_offset);
                 if (!matched)
                     continue;
                 {

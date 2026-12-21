@@ -175,6 +175,9 @@ A whole-leaf MCP read returns the complete answer and `Revision: HASH`, hiding
 front matter and timestamps. Yellow or brown owners and imports carry notices.
 There are no partial reads, ranges, paging, or truncation. Search excerpts select
 candidates; they are not reads and supply no rewrite hash.
+`kt grep` and `knowledgetrees.grep` match the entire stored line before
+selecting an excerpt around its first match. A canonical `ROOT:PATH` address
+also works when the same accessible root is displayed as `local` or `global`.
 
 If you mistype a path, `kt open` and `knowledgetrees.read` can suggest up to three
 accessible addresses. For example, `kt open local:where/am/ii.md` can suggest
