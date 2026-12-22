@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-20T06:03:53+00:00"
+revised_at: "2026-12-22T15:03:55+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -176,8 +176,12 @@ per-proof outcome or timestamp. Lookup and open do not run proofs.
 Default output is compact plain text for agents. Non-exact searches print one
 summary (`matches=shown/total`, adequate count, selected branch where applicable,
 and `coverage=lexical`), then one tab-separated line per result: root-qualified
-leaf address, keyword coverage with `weak` when below threshold, current leaf status, and an excerpt bounded to 160 characters. Rank order is
-unchanged; coverage is not confidence. Excerpts help select a leaf and are not
+leaf address, keyword coverage with `weak` when below threshold, current leaf
+status, and an excerpt of at most 160 UTF-8 bytes. Compact text, JSON and MCP
+show context around the first keyword in the paragraph matching the most
+query terms. As with coverage, grammatical words count only if the query has
+no other terms. Path-only hits show the opening text. Coverage measures word
+matches rather than confidence. Excerpts help select a leaf and are not
 complete answers. Open the chosen leaf before relying on it.
 
 Use `kt --pretty find leaves`, `kt find leaves --pretty`, or

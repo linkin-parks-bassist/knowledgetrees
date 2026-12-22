@@ -504,6 +504,14 @@ def main():
                    and isinstance(item["coverage"], int) for item in found_items), found_items
         plain = rpc("tools/call", {"name": "find", "arguments": {"terms": "Line"}})["result"]
         assert "structuredContent" in plain
+        preview = project / ".knowledge/what/is/preview.md"
+        preview.write_text("irrelevant introduction " * 100 + "Here is the LateNeedle.")
+        for name, args in (("find", {"terms": "lateneedle"}), ("lookup", {"question": "lateneedle"})):
+            result = rpc("tools/call", {"name": name, "arguments": args})["result"]
+            excerpt = result["structuredContent"]["results"][0]["excerpt"]
+            assert excerpt.endswith("Here is the LateNeedle.") and len(excerpt.encode()) <= 160, excerpt
+            assert excerpt in result["content"][0]["text"]
+        preview.unlink()
 
         error, text = tool("access_status")
         assert not error and "knowledgetrees.access_request" in text and str(vaults["vault"]) in text

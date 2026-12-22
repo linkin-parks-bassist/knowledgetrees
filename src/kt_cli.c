@@ -437,7 +437,7 @@ static const command_help COMMAND_HELP[] = {
     { "find",
       "usage: kt find [-h] [--limit LIMIT] [--min-coverage COVERAGE]\n"
       "               [--json] [--browse] [--branch LABEL] terms [terms ...]",
-      "rank keyword matches across project and global roots",
+      "rank keyword matches and show context around matching terms",
       "  terms                 words or a quoted question\n"
       "  --limit LIMIT         maximum results to print (default 10)\n"
       "  --min-coverage N      minimum keyword coverage (default 0.6)\n"

@@ -149,6 +149,14 @@ def main():
         long_leaf.write_text(long_body)
         long_result = run("find", "longexcerpt")
         assert len(long_result) < 400, "default search must not dump a long paragraph"
+        late = local / "what/is/preview.md"
+        late.write_text("Where is the answer?\n\n" + "界" * 201 + "LateNeedle" + "é" * 200)
+        preview = run("find", "where is lateneedle").splitlines()[1].split("\t")[-1]
+        assert "LateNeedle" in preview and len(preview.encode()) <= 160, preview
+        assert preview.startswith("… ") and preview.endswith(" …")
+        assert json.loads(run("find", "lateneedle", "--json"))["results"][0]["excerpt"] == preview
+        assert "LateNeedle" in run("where", "is", "lateneedle")
+        late.unlink()
         assert run("open", "project:what/is/longexcerpt.md") == long_body + "\n"
         assert run("what", "is", "longexcerpt") == long_body + "\n"
         for arguments in (("open", "local:what/is/longexcerpt.md"), ("what", "is", "longexcerpt")):

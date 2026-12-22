@@ -175,6 +175,10 @@ A whole-leaf MCP read returns the complete answer and `Revision: HASH`, hiding
 front matter and timestamps. Yellow or brown owners and imports carry notices.
 There are no partial reads, ranges, paging, or truncation. Search excerpts select
 candidates; they are not reads and supply no rewrite hash.
+Ranked search shows context around a matching keyword even when it appears
+late in a long paragraph. Compact text, JSON and MCP previews use at most
+160 UTF-8 bytes. If only the path matches, the preview shows the opening text.
+
 `kt grep` and `knowledgetrees.grep` match the entire stored line before
 selecting an excerpt around its first match. A canonical `ROOT:PATH` address
 also works when the same accessible root is displayed as `local` or `global`.

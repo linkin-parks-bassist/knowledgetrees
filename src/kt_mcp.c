@@ -1982,7 +1982,7 @@ static kt_json_t *build_tools(void)
         if (append_tool(tools, make_tool(
                 "find", "Broad search",
                 "Ranked keyword search across all accessible roots. Returns root-qualified addresses to open with knowledgetrees.read. "
-                "Text and structured results are returned together.",
+                "Text and structured results include short excerpts around matching keywords.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
     }

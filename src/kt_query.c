@@ -1814,13 +1814,55 @@ static double coverage_ratio(const kt_strvec *terms, const char *haystack)
     return (double)matched / (double)meaningful;
 }
 
+/* Leave space for both omission marks. Prefer whole words, but keep
+ * the match even inside an unbroken identifier or a long UTF-8 run. */
+static int append_preview(kt_strbuf *best, const char *text, size_t offset,
+                          size_t match_length)
+{
+    const size_t budget = 160 - 2 * strlen("… ");
+    size_t length = strlen(text);
+    size_t before, start, end, edge;
+
+    if (length <= 160)
+        return kt_strbuf_append(best, text);
+    before = match_length < budget ? (budget - match_length) / 2 : 0;
+    start = offset > before ? offset - before : 0;
+    if (start > length - budget)
+        start = length - budget;
+    end = start + budget;
+    while (((unsigned char)text[start] & 0xc0) == 0x80)
+        start++;
+    while (((unsigned char)text[end] & 0xc0) == 0x80)
+        end--;
+    if (start && text[start - 1] != ' ') {
+        for (edge = start; edge < offset; edge++)
+            if (text[edge] == ' ') {
+                start = edge + 1;
+                break;
+            }
+    }
+    if (end < length && text[end] != ' ') {
+        for (edge = end; edge > offset + match_length; edge--)
+            if (text[edge - 1] == ' ') {
+                end = edge - 1;
+                break;
+            }
+    }
+    if ((start && kt_strbuf_append(best, "… ") != 0) ||
+        kt_strbuf_append_len(best, text + start, end - start) != 0 ||
+        (end < length && kt_strbuf_append(best, " …") != 0))
+        return -1;
+    return 0;
+}
+
 static int excerpt_consider(kt_strbuf *best, int *best_score,
                             const kt_strvec *terms, const char *paragraph,
-                            size_t length)
+                            size_t length, int compact, int skip_grammar)
 {
     char *copy;
     char *lower;
     int score = 0;
+    size_t offset = 0, match_length = 0;
     size_t index;
 
     copy = kt_strndup(paragraph, length);
@@ -1838,13 +1880,24 @@ static int excerpt_consider(kt_strbuf *best, int *best_score,
     }
     lowercase_bytes(lower);
     for (index = 0; index < terms->len; index++) {
-        if (strstr(lower, terms->items[index]) != NULL)
-            score++;
+        const char *term = terms->items[index];
+        const char *hit;
+        if (skip_grammar && is_grammatical(term))
+            continue;
+        hit = strstr(lower, term);
+        if (hit == NULL)
+            continue;
+        if (!score || (size_t)(hit - lower) < offset) {
+            offset = (size_t)(hit - lower);
+            match_length = strlen(term);
+        }
+        score++;
     }
     free(lower);
     if (score > *best_score) {
         kt_strbuf_clear(best);
-        if (kt_strbuf_append(best, copy) != 0) {
+        if ((compact ? append_preview(best, copy, offset, match_length)
+                     : kt_strbuf_append(best, copy)) != 0) {
             free(copy);
             return -1;
         }
@@ -1854,12 +1907,20 @@ static int excerpt_consider(kt_strbuf *best, int *best_score,
     return 0;
 }
 
-static char *best_excerpt(const char *body, const kt_strvec *terms)
+static char *best_excerpt(const char *body, const kt_strvec *terms, int compact)
 {
     kt_strbuf paragraph = KT_STRBUF_INIT;
     kt_strbuf best = KT_STRBUF_INIT;
     const char *cursor = body;
     int best_score = -1;
+    int skip_grammar = 0;
+
+    /* Use the same meaningful terms as keyword coverage. */
+    for (size_t i = 0; i < terms->len; i++)
+        if (!is_grammatical(terms->items[i])) {
+            skip_grammar = 1;
+            break;
+        }
 
     while (*cursor != '\0') {
         const char *newline = strchr(cursor, '\n');
@@ -1879,7 +1940,7 @@ static char *best_excerpt(const char *body, const kt_strvec *terms)
         if (blank) {
             if (paragraph.len > 0) {
                 if (excerpt_consider(&best, &best_score, terms,
-                                     paragraph.data, paragraph.len) != 0)
+                                     paragraph.data, paragraph.len, compact, skip_grammar) != 0)
                     goto fail;
                 kt_strbuf_clear(&paragraph);
             }
@@ -1896,7 +1957,7 @@ static char *best_excerpt(const char *body, const kt_strvec *terms)
     }
     if (paragraph.len > 0) {
         if (excerpt_consider(&best, &best_score, terms, paragraph.data,
-                             paragraph.len) != 0)
+                             paragraph.len, compact, skip_grammar) != 0)
             goto fail;
     }
     kt_strbuf_free(&paragraph);
@@ -2123,7 +2184,7 @@ static int find_leaf(void *opaque, const char *root, const char *branch,
             vectors_equal(&route_words, context->terms))
         score += 20;
     kt_strvec_free(&route_words);
-    excerpt = best_excerpt(entry->body, context->terms);
+    excerpt = best_excerpt(entry->body, context->terms, !session->pretty);
     if (excerpt == NULL)
         goto nomem_route;
     haystack = malloc(strlen(route) + strlen(entry->lower_body) + 2);
@@ -2559,16 +2620,9 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
                 if (kt_strbuf_appendf(out, "\t%s", row->status) != 0)
                     goto nomem_output;
             }
-            if (row->excerpt[0] != '\0') {
-                char *shortened = shorten_text(row->excerpt, 160, " \xE2\x80\xA6");
-                if (shortened == NULL)
-                    goto nomem_output;
-                if (kt_strbuf_appendf(out, "\t%s", shortened) != 0) {
-                    free(shortened);
-                    goto nomem_output;
-                }
-                free(shortened);
-            }
+            if (row->excerpt[0] != '\0' &&
+                kt_strbuf_appendf(out, "\t%s", row->excerpt) != 0)
+                goto nomem_output;
             if (kt_strbuf_append_char(out, '\n') != 0)
                 goto nomem_output;
         }
