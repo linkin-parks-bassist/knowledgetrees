@@ -104,7 +104,8 @@ int kt_cmd_find(const kt_query_options_t *options, const kt_strvec *terms,
  * emits {found, printed, files_only, matches:[{address,line,text,hit}]} or
  * {..., files:[address]} with files_only.
  */
-int kt_cmd_grep(const kt_query_options_t *options, const char *pattern,
+int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
+                const char *root_value, const char *pattern,
                 int regex, int ignore_case, int files_only, int context,
                 int limit, int json, kt_strbuf *out, char **error);
 

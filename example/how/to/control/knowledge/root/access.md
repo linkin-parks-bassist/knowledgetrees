@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-02T09:40:07+00:00"
+revised_at: "2026-12-23T10:35:53+00:00"
 ---
 
 Root discovery uses only the exact current-directory tree, the known global
@@ -27,7 +27,7 @@ the target root. Existing leaves are not automatically relabeled.
 
 ## Ordinary policies and grants
 
-Root policies are allow, allow-on-demand, ask, deny, and force-private. `allow-on-demand` permits explicit qualified reads without default-search inclusion. Local scope is implicitly
+Root policies are allow, allow-on-demand, ask, deny, and force-private. `allow-on-demand` permits qualified reads and explicit searches such as `kt grep --root ROOT PATTERN` without including that tree in default searches. Local scope is implicitly
 allowed unless denied. Wider roots default to ask. Ordinary ask/deny roots may
 appear in roots output with their canonical identity, but their leaves, snippets,
 and rankings remain inaccessible. A force-private root is completely omitted.

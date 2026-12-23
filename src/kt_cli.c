@@ -536,9 +536,12 @@ static const command_help COMMAND_HELP[] = {
       "  --json                emit machine-readable output\n" },
     { "grep",
       "usage: kt grep [-h] [-E] [-i] [-l] [-C CONTEXT] [--limit LIMIT] [--json]\n"
-      "               pattern",
+      "               [--local | --global | --root ROOT] pattern",
       "literal or regex search across permitted roots; matches full lines and displays excerpts",
       "  pattern               text to find; use -- before a pattern beginning with -\n"
+      "  --local               search only the current directory's .knowledge\n"
+      "  --global              search only the global knowledge root\n"
+      "  --root ROOT           search one accessible root label or absolute path\n"
       "  -E, --regex           treat the pattern as a regular expression\n"
       "  -i, --ignore-case     case-insensitive match\n"
       "  -l, --files-with-matches, --files-only\n"
@@ -737,6 +740,8 @@ static int cmd_grep(int argc, char **argv, int start)
     kt_strbuf out = KT_STRBUF_INIT;
     char *error = NULL;
     const char *pattern = NULL;
+    const char *root = NULL;
+    int local = 0, global = 0;
     int regex_mode = 0;
     int ignore_case = 0;
     int files_only = 0;
@@ -763,6 +768,21 @@ static int cmd_grep(int argc, char **argv, int start)
                 }
             }
             break;
+        }
+        matched = need_value(argument, "--root", argc, argv, &index, &value);
+        if (matched == -1)
+            return 2;
+        if (matched == 1) {
+            root = value;
+            continue;
+        }
+        if (strcmp(argument, "--local") == 0) {
+            local = 1;
+            continue;
+        }
+        if (strcmp(argument, "--global") == 0) {
+            global = 1;
+            continue;
         }
         matched = need_value(argument, "--limit", argc, argv, &index, &value);
         if (matched == -1)
@@ -825,7 +845,8 @@ static int cmd_grep(int argc, char **argv, int start)
         return 2;
     }
     query_options_init(&options);
-    status = kt_cmd_grep(&options, pattern, regex_mode, ignore_case,
+    status = kt_cmd_grep(&options, local, global, root, pattern,
+                         regex_mode, ignore_case,
                          files_only, context, limit, json, &out, &error);
     flush_buffer(stdout, &out);
     report_query_error(status, error);

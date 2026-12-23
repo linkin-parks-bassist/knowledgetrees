@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-07T01:02:59+00:00"
+revised_at: "2026-12-23T10:35:33+00:00"
 ---
 
 Knowledge-root access is enforced by the CLI semantic spine and inherited by MCP and hooks. Discovery uses only the exact current-directory tree, the global root, and explicitly registered roots; parent trees are not lookup roots. The presentation-only `kt info` ancestor walk may show accessible orientations without granting discovery access.
@@ -9,7 +9,7 @@ Canonical output identities are `local`, `global`, or an absolute registered roo
 
 ## Policy and grants
 
-Policies are `allow`, `allow-on-demand`, `ask`, `deny`, and `force-private`. Exact local scope is implicitly available unless denied. Wider roots default to ask. Force-private roots are omitted outside their exact local scope and override every grant and bypass. `allow-on-demand` authorizes explicit reads (`root:path.md`) without including that root in default `lookup`, `find`, `dict`, or `grep` searches, keeping default lookups minimal.
+Policies are `allow`, `allow-on-demand`, `ask`, `deny`, and `force-private`. Exact local scope is implicitly available unless denied. Wider roots default to ask. Force-private roots are omitted outside their exact local scope and override every grant and bypass. `allow-on-demand` authorizes qualified reads and `kt grep --root ROOT PATTERN` while excluding the root from default searches.
 
 Grants may be:
 

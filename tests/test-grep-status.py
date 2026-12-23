@@ -55,6 +55,16 @@ def main():
         assert re.search(r"bread\.md:\d+: Proof the dough\.", with_context), with_context
         assert re.search(r"bread\.md:\d+- Bake at 220C\.", with_context), with_context
         assert "global:what/is/the/sauce.md:" in kt("grep", "Tomato")
+        # Select before counting or applying the limit, even for canonical paths.
+        assert "no_matches" in kt("grep", "--local", "Tomato", expected=1)
+        for selector in (["--global"], ["--root=global"], ["--root", str(global_root)]):
+            scoped = json.loads(kt("grep", "-l", "-E", "Tomato|flour",
+                                   "--limit", "1", "--json", *selector))
+            assert scoped["found"] == scoped["printed"] == 1
+            assert scoped["files"] == ["global:what/is/the/sauce.md"]
+        kt("grep", "--local", "--global", "Tomato", expected=2)
+        kt("grep", "--root", "unknown", "Tomato", expected=2)
+        assert not kt("grep", "--root", "vault", "SECRETWORD", expected=3)
         long_line = project / ".knowledge/long.md"
         long_line.write_text("é" * 1999 + "boundary" + "文" * 3000 + " LateMarker42\n")
         assert "boundary" in kt("grep", "boundary")

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-26T08:23:49+11:00"
+revised_at: "2026-12-23T10:35:53+00:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
@@ -66,7 +66,7 @@ MCP tool signatures (exact object keys; `?` = optional; each has a shell fallbac
 - `knowledgetrees.info()` | `knowledgetrees.roots()` | `knowledgetrees.dict({roots?})`
 - `knowledgetrees.lookup({question})` — natural question (`how to`/`where is`/`what is`/...)
 - `knowledgetrees.find({terms, limit?, min_coverage?})` — ranked keyword search (`terms`, not `query`)
-- `knowledgetrees.grep({pattern, regex?, ignore_case?, files_only?, context?, limit?})` — exact/regex search (`pattern`, not `query`)
+- `knowledgetrees.grep({pattern, scope?, root?, regex?, ignore_case?, files_only?, context?, limit?})` — exact/regex search (`pattern`, not `query`); select one tree with `scope` (local/global) or `root` (label or absolute path)
 - `knowledgetrees.read({address, raw?, refs?, refs_budget?})` — root-qualified address, e.g. `local:what/is/the/plan.md`
 - `knowledgetrees.add({question, answer, scope?, root?, unresolved?, blocker?, next_check?, expires_at?, expires_every?, verifiable?, dry_run?})` — `question` is natural language (e.g. `"how to restart the build"`), not a path; `scope` is `"local"|"global"`
 - `knowledgetrees.rewrite({address, revision, answer, expires_at?, expires_every?, no_expiry?, verifiable?, dry_run?})` — `revision` is the 64-hex hash from read/rewrite

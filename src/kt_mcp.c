@@ -1991,6 +1991,10 @@ static kt_json_t *build_tools(void)
     /* grep */
     properties = kt_json_object();
     if (properties == NULL ||
+            props_add(properties, "scope", prop_enum_desc(
+                SCOPE_VALUES, 2, "Restrict search to local or global")) != 0 ||
+            props_add(properties, "root", prop_string_desc(
+                "One approved root label or absolute path; mutually exclusive with scope")) != 0 ||
             props_add(properties, "pattern", prop_string_desc(
                 "Literal text, or a POSIX extended regular expression with regex")) != 0 ||
             props_add(properties, "regex", prop_bool()) != 0 ||
@@ -2003,7 +2007,7 @@ static kt_json_t *build_tools(void)
         static const char *const req[] = { "pattern" };
         if (append_tool(tools, make_tool(
                 "grep", "Exact text search",
-                "Literal (or regex) text search over leaf text in every readable root, like `kt grep`. Use it to find every "
+                "Literal (or regex) text search over leaf text in default search roots or one selected root, like `kt grep`. Use it to find every "
                 "place that states a fact. Matches full lines and returns ADDRESS:LINE: excerpt.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
@@ -3582,6 +3586,8 @@ static int tool_grep(kt_json_t *arguments, tool_outcome *outcome,
                      char **error)
 {
     char *pattern = NULL;
+    const char *scope = NULL;
+    char *root = NULL;
     int regex;
     int ignore_case;
     int files_only;
@@ -3609,7 +3615,12 @@ static int tool_grep(kt_json_t *arguments, tool_outcome *outcome,
             int_arg(arguments, "limit", 1, 500, &limit, &has_limit,
                     error) != 0)
         goto done;
-    status = kt_cmd_grep(&options, pattern, regex, ignore_case, files_only,
+    if (root_scope_arg(arguments, &scope, &root, error) != 0)
+        goto done;
+    status = kt_cmd_grep(&options,
+                         scope != NULL && strcmp(scope, "local") == 0,
+                         scope != NULL && strcmp(scope, "global") == 0,
+                         root, pattern, regex, ignore_case, files_only,
                          has_context ? (int)context : 0,
                          has_limit ? (int)limit : 50, 0, &out, &api_error);
     if (finish_text(&out, NULL, status, &api_error, "kt grep",
@@ -3619,6 +3630,7 @@ static int tool_grep(kt_json_t *arguments, tool_outcome *outcome,
     result = 0;
 
 done:
+    free(root);
     free(pattern);
     kt_strbuf_free(&out);
     return result;

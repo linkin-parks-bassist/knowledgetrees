@@ -450,6 +450,12 @@ def main():
         assert "local:how/to/bake/the/fixture.md" not in text
         error, text = tool("grep", pattern="Whole new body")
         assert not error and "local:what/is/the/fixture.md:" in text and "Whole new body." in text
+        error, text = tool("grep", pattern="Whole new body", scope="global")
+        assert not error and "no_matches" in text
+        error, text = tool("grep", pattern="Whole new body", root="local")
+        assert not error and "local:what/is/the/fixture.md:" in text
+        error, text = tool("grep", pattern="Whole new body", scope="local", root="global")
+        assert error and "not both" in text
         error, text = tool("grep", pattern=r"Whole \w+ body", regex=True, files_only=True)
         assert not error and text.strip() == "local:what/is/the/fixture.md"
         error, text = tool("grep", pattern="whole NEW body", ignore_case=True, context=1, limit=5)

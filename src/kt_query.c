@@ -2935,7 +2935,12 @@ fail:
     return NULL;
 }
 
-int kt_cmd_grep(const kt_query_options_t *options, const char *pattern,
+static int select_leaf_roots(kt_query_session *session, int local, int global,
+                             const char *root_value, kt_roots_t *out,
+                             char **error);
+
+int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
+                const char *root_value, const char *pattern,
                 int regex_mode, int ignore_case, int files_only, int context,
                 int limit, int json, kt_strbuf *out, char **error)
 {
@@ -2980,15 +2985,11 @@ int kt_cmd_grep(const kt_query_options_t *options, const char *pattern,
             regfree(&compiled);
         return KT_QUERY_ERROR;
     }
-    if (session_allowed_roots(&session, &allowed, error) != 0) {
-        status = KT_QUERY_ERROR;
-        goto done;
-    }
-    if (allowed.count == 0) {
-        query_error(error,
-                    "kt: no accessible knowledge roots; review kt access "
-                    "policies");
-        status = KT_QUERY_ACCESS;
+    status = select_leaf_roots(&session, local, global, root_value, &allowed,
+                               error);
+    if (status != 0) {
+        if (status != KT_QUERY_ACCESS)
+            status = KT_QUERY_ERROR;
         goto done;
     }
     if (json) {
@@ -3693,7 +3694,7 @@ done:
 }
 
 /* ------------------------------------------------------------------ */
-/* Root selection shared by status and audit                           */
+/* Root selection shared by grep, status and audit                     */
 /* ------------------------------------------------------------------ */
 
 /* Returns 0, KT_QUERY_ACCESS, or -1 with *error set. */

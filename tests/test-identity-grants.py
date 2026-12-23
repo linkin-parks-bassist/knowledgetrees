@@ -67,6 +67,13 @@ def main():
         # 2. Explicit read of on-demand ref succeeds cleanly without prompting!
         r_ref_open = run("open", "ref:what/is/beta.md", actor="cointel_pro")
         assert r_ref_open.returncode == 0 and "UNIQUEREFBETA" in r_ref_open.stdout, r_ref_open.stdout + r_ref_open.stderr
+        assert run("grep", "UNIQUEREFBETA", actor="cointel_pro").returncode == 1
+        scoped = run("grep", "--root", "ref", "-l", "token", actor="cointel_pro")
+        assert scoped.returncode == 0 and scoped.stdout.strip() == f"{ref_tree}:what/is/beta.md"
+        for name, actor in (("work", "cointel_amateur"), ("secret", "cointel_pro")):
+            blocked = run("grep", "--root", name, "token", actor=actor)
+            assert blocked.returncode != 0 and not blocked.stdout
+            assert "UNIQUE" not in blocked.stderr
 
         # 3. force-private still beats per-identity allow!
         r_secret = run("open", "secret:what/is/gamma.md", actor="cointel_pro")
