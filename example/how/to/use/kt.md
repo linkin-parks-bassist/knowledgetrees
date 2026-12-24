@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-23T10:35:53+00:00"
+revised_at: "2026-12-24T10:04:14+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -56,7 +56,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   `kt find`, rather than failing with usage output.
 - Exact text: `kt grep PATTERN` searches complete stored lines in default search roots, front matter included. To search just one tree, use `--local`, `--global`, or `--root ROOT` (label or absolute path). Selection precedes counting and `--limit`. It prints `ADDRESS:LINE: excerpt` around the first match per line (exit 1 on no match). Matching is literal and case-sensitive by default. `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps output. Use `--` before a pattern that starts with `-`.
 - Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` gives access back (user's terminal). Approvals whose tree no longer exists are dropped automatically.
-- Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT]` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped grep without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
+- Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT]` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped `find`/`grep` without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with the reason and counts, without running proofs or writing anything.
 - Structural audit: `kt audit [--local|--global|--root ROOT]` scans answer bodies without writing, excluding the core operating-instruction paths listed below. More than 1,000 words is `suspect`; six or more ISO or written date-shaped strings are `quite-suspect`. These labels request classification and never change lifecycle state or diagnose poisoning. Dates are legitimate in current machine state, schedules, queues, event records, and protocol/version identifiers; do not rewrite those merely because they are reported.
   The exact root-relative audit exemptions are:
@@ -141,10 +141,8 @@ Conventions: `does/` and `is/` answer yes/no questions; `where/is/` answers loca
 decision triggers, `what/is/` definitions/state, and `why/does/` or `why/is/`
 rationale. Other complete question prefixes can be navigated under these starters.
 
-Use `kt find leaves` for deliberately broad lookup, or pass a quoted question:
-`kt find "how to add knowledge leaves"`. Words are matched case-insensitively;
-question-shaped paths receive higher scores than body matches. This is lexical
-retrieval, not a semantic model, and scores are not probabilities of correctness.
+Scope `kt find` before ranking with `--local`, `--global`, or `--root ROOT` (label or absolute path). Matching ignores case;
+question-shaped paths receive higher scores than body matches. Scores measure lexical relevance, not correctness.
 A no-match result exits 1 but does not establish that knowledge is absent.
 When `kt` fails to find needed information, you MUST determine whether a leaf
 exists: retry distinctive terms/synonyms and inspect plausible paths in the applicable
@@ -197,7 +195,7 @@ The installer puts the script in the global `.tools/kt` and links `~/.local/bin/
 
 ## MCP tools
 
-When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` accept any approved root directly. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; use actor policy for identity-owned access. Otherwise confirm the least sufficient authorized scope. Direct policy changes and the permissions bypass remain terminal-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
+When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `add`, `prove`, `status`, `audit`, `find` and `grep` accept approved roots. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; use actor policy for identity-owned access. Otherwise confirm the least sufficient authorized scope. Direct policy changes and the permissions bypass remain terminal-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
 
 ## Persistent access settings
 

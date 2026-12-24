@@ -65,6 +65,17 @@ def main():
         kt("grep", "--local", "--global", "Tomato", expected=2)
         kt("grep", "--root", "unknown", "Tomato", expected=2)
         assert not kt("grep", "--root", "vault", "SECRETWORD", expected=3)
+        # Scoping must happen before the global path match crowds out the local body match.
+        assert "global:what/is/the/sauce.md" in kt("find", "the", "--limit", "1")
+        assert "local:how/to/bake/bread.md" in kt("find", "the", "--limit", "1", "--local")
+        for selector in (["--global"], ["--root=global"], ["--root", str(global_root)]):
+            ranked = json.loads(kt("find", "the", "--limit", "1", "--json", *selector))
+            assert [r["address"] for r in ranked["results"]] == ["global:what/is/the/sauce.md"]
+        assert "global:" not in kt("find", "--local", "--browse")
+        assert "global:" not in kt("find", "--local", "Tomato", expected=1)
+        kt("find", "--local", "--global", "Tomato", expected=2)
+        kt("find", "--root", "unknown", "Tomato", expected=2)
+        assert not kt("find", "--root", "vault", "SECRETWORD", expected=3)
         long_line = project / ".knowledge/long.md"
         long_line.write_text("é" * 1999 + "boundary" + "文" * 3000 + " LateMarker42\n")
         assert "boundary" in kt("grep", "boundary")

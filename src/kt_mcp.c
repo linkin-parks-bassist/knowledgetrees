@@ -1973,6 +1973,10 @@ static kt_json_t *build_tools(void)
     properties = kt_json_object();
     if (properties == NULL ||
             props_add(properties, "terms", prop_string_desc("Words or a question")) != 0 ||
+            props_add(properties, "scope", prop_enum_desc(
+                SCOPE_VALUES, 2, "Restrict search to local or global")) != 0 ||
+            props_add(properties, "root", prop_string_desc(
+                "One approved root label or absolute path; mutually exclusive with scope")) != 0 ||
             props_add(properties, "limit", prop_integer(1, 100)) != 0 ||
             props_add(properties, "min_coverage",
                       prop_number_threshold(0.0, 1.0)) != 0)
@@ -1981,7 +1985,7 @@ static kt_json_t *build_tools(void)
         static const char *const req[] = { "terms" };
         if (append_tool(tools, make_tool(
                 "find", "Broad search",
-                "Ranked keyword search across all accessible roots. Returns root-qualified addresses to open with knowledgetrees.read. "
+                "Rank keywords in default search roots or one selected tree. Returns root-qualified addresses to open with knowledgetrees.read. "
                 "Text and structured results include short excerpts around matching keywords.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
@@ -3545,6 +3549,8 @@ done:
 static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
                      char **error)
 {
+    const char *scope = NULL;
+    char *root = NULL;
     kt_strvec terms = KT_STRVEC_INIT;
     int64_t limit = 0;
     int has_limit = 0;
@@ -3562,7 +3568,12 @@ static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
             number_arg(arguments, "min_coverage", 1, 0.0, 1, 1.0, &minimum,
                        &has_minimum, error) != 0)
         goto done;
-    status = kt_cmd_find(&options, &terms, has_limit ? (int)limit : 10,
+    if (root_scope_arg(arguments, &scope, &root, error) != 0)
+        goto done;
+    status = kt_cmd_find(&options,
+                         scope != NULL && strcmp(scope, "local") == 0,
+                         scope != NULL && strcmp(scope, "global") == 0,
+                         root, &terms, has_limit ? (int)limit : 10,
                          has_minimum ? minimum : 0.6, NULL, 0, 0, &out,
                          &api_error);
     if (finish_text(&out, NULL, status, &api_error, "kt find",
@@ -3577,6 +3588,7 @@ static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
     result = 0;
 
 done:
+    free(root);
     kt_strvec_free(&terms);
     kt_strbuf_free(&out);
     return result;

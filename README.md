@@ -180,9 +180,12 @@ late in a long paragraph. Compact text, JSON and MCP previews use at most
 160 UTF-8 bytes. If only the path matches, the preview shows the opening text.
 
 `kt grep` and `knowledgetrees.grep` match the entire stored line before
-selecting an excerpt around its first match. To keep unrelated trees from
-using up the result limit, run `kt grep --local "release date"`, use
-`--global`, or select one accessible tree with `--root LABEL_OR_ABSOLUTE_PATH`.
+selecting an excerpt around its first match.
+
+To keep unrelated trees from using up the result limit, scope either search
+before ranking or counting matches. For example, `kt find --local "release date"`
+ranks only project answers, while `kt grep --global "release date"` looks for
+that exact phrase in your global tree. Both accept `--root LABEL_OR_ABSOLUTE_PATH`.
 In MCP, pass `scope: "local"` or `scope: "global"`, or use `root` for a label
 or absolute path. An explicit selection never falls back to other trees.
 
@@ -383,7 +386,7 @@ orientations.
 Use returned root-qualified addresses: `local:PATH`, `global:PATH`, or a full
 canonical root directory followed by `:PATH`. `project:` and registered names
 remain input aliases. Registration does not grant access. `allow-on-demand`
-permits qualified reads and scoped grep while excluding that root from default
+permits qualified reads and scoped `find` and `grep` while excluding that root from default
 lookup, find, dictionary, and grep results. Wider roots default to
 `ask`; ordinary restricted roots withhold leaf content. `force-private` also
 hides root identity outside exact local scope and overrides grants and bypass.

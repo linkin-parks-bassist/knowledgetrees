@@ -2330,8 +2330,6 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
     size_t row_count = 0;
     size_t row_capacity = 0;
     size_t sequence = 0;
-    kt_roots_t allowed = { NULL, 0 };
-    find_branch *owned_branches = NULL;
     find_sort_context sort_context;
     size_t index;
     size_t shown;
@@ -2339,32 +2337,6 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
     int adequate;
     int status = KT_QUERY_OK;
 
-    if (branches == NULL) {
-        if (session_allowed_roots(session, &allowed, error) != 0) {
-            status = KT_QUERY_ERROR;
-            goto done;
-        }
-        if (allowed.count == 0) {
-            query_error(error,
-                        "kt: no accessible knowledge roots; review kt access "
-                        "policies");
-            status = KT_QUERY_ACCESS;
-            goto done;
-        }
-        owned_branches = calloc(allowed.count, sizeof(*owned_branches));
-        if (owned_branches == NULL) {
-            query_error(error, "kt: out of memory");
-            status = KT_QUERY_ERROR;
-            goto done;
-        }
-        for (index = 0; index < allowed.count; index++) {
-            owned_branches[index].label = allowed.items[index].label;
-            owned_branches[index].root = allowed.items[index].path;
-            owned_branches[index].branch = allowed.items[index].path;
-        }
-        branches = owned_branches;
-        branch_count = allowed.count;
-    }
     for (index = 0; index < branch_count; index++) {
         find_context context;
         memset(&context, 0, sizeof(context));
@@ -2691,16 +2663,21 @@ nomem_output:
 
 done:
     free_find_rows(rows, row_count);
-    free(owned_branches);
-    kt_roots_free(&allowed);
     return status;
 }
 
-int kt_cmd_find(const kt_query_options_t *options, const kt_strvec *terms,
+static int select_leaf_roots(kt_query_session *session, int local, int global,
+                             const char *root_value, kt_roots_t *out,
+                             char **error);
+
+int kt_cmd_find(const kt_query_options_t *options, int local, int global,
+                const char *root_value, const kt_strvec *terms,
                 int limit, double min_coverage, const char *branch_label,
                 int browse, int json, kt_strbuf *out, char **error)
 {
     kt_query_session session;
+    kt_roots_t roots = { NULL, 0 };
+    find_branch *branches = NULL;
     kt_strvec tokenized;
     char *joined;
     int status;
@@ -2735,8 +2712,27 @@ int kt_cmd_find(const kt_query_options_t *options, const kt_strvec *terms,
         kt_strvec_free(&tokenized);
         return KT_QUERY_ERROR;
     }
+    status = select_leaf_roots(&session, local, global, root_value, &roots, error);
+    if (status != 0) {
+        if (status != KT_QUERY_ACCESS)
+            status = KT_QUERY_ERROR;
+        goto done;
+    }
+    branches = calloc(roots.count, sizeof(*branches));
+    if (branches == NULL) {
+        query_error(error, "kt: out of memory");
+        status = KT_QUERY_ERROR;
+        goto done;
+    }
+    for (size_t i = 0; i < roots.count; i++) {
+        branches[i].label = roots.items[i].label;
+        branches[i].root = branches[i].branch = roots.items[i].path;
+    }
     status = find_impl(&session, terms, &tokenized, limit, min_coverage,
-                       NULL, 0, browse, json, branch_label, out, error);
+                       branches, roots.count, browse, json, branch_label, out, error);
+done:
+    free(branches);
+    kt_roots_free(&roots);
     session_end(&session);
     free(joined);
     kt_strvec_free(&tokenized);
@@ -2934,10 +2930,6 @@ fail:
     kt_strbuf_free(&buffer);
     return NULL;
 }
-
-static int select_leaf_roots(kt_query_session *session, int local, int global,
-                             const char *root_value, kt_roots_t *out,
-                             char **error);
 
 int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                 const char *root_value, const char *pattern,
@@ -3694,7 +3686,7 @@ done:
 }
 
 /* ------------------------------------------------------------------ */
-/* Root selection shared by grep, status and audit                     */
+/* Root selection shared by find, grep, status and audit               */
 /* ------------------------------------------------------------------ */
 
 /* Returns 0, KT_QUERY_ACCESS, or -1 with *error set. */

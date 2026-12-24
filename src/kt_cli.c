@@ -436,9 +436,12 @@ static const command_help COMMAND_HELP[] = {
       "  --json                emit machine-readable result\n" },
     { "find",
       "usage: kt find [-h] [--limit LIMIT] [--min-coverage COVERAGE]\n"
+      "               [--local | --global | --root ROOT]\n"
       "               [--json] [--browse] [--branch LABEL] terms [terms ...]",
       "rank keyword matches and show context around matching terms",
       "  terms                 words or a quoted question\n"
+      "  --local, --global     rank only the local or global tree\n"
+      "  --root ROOT           rank one accessible tree by label or absolute path\n"
       "  --limit LIMIT         maximum results to print (default 10)\n"
       "  --min-coverage N      minimum keyword coverage (default 0.6)\n"
       "  --json                emit {summary, results:[...]}\n"
@@ -655,6 +658,8 @@ static int cmd_find(int argc, char **argv, int start)
     kt_strbuf out = KT_STRBUF_INIT;
     char *error = NULL;
     const char *branch = NULL;
+    const char *root = NULL;
+    int local = 0, global = 0;
     int limit = 10;
     int json = 0;
     int browse = 0;
@@ -697,6 +702,21 @@ static int cmd_find(int argc, char **argv, int start)
             }
             continue;
         }
+        matched = need_value(argument, "--root", argc, argv, &index, &value);
+        if (matched == -1)
+            goto fail;
+        if (matched == 1) {
+            root = value;
+            continue;
+        }
+        if (strcmp(argument, "--local") == 0) {
+            local = 1;
+            continue;
+        }
+        if (strcmp(argument, "--global") == 0) {
+            global = 1;
+            continue;
+        }
         matched = need_value(argument, "--branch", argc, argv, &index, &value);
         if (matched == -1)
             goto fail;
@@ -720,8 +740,8 @@ static int cmd_find(int argc, char **argv, int start)
             goto out_of_memory;
     }
     query_options_init(&options);
-    status = kt_cmd_find(&options, &terms, limit, minimum, branch, browse,
-                         json, &out, &error);
+    status = kt_cmd_find(&options, local, global, root, &terms, limit, minimum,
+                         branch, browse, json, &out, &error);
     flush_buffer(stdout, &out);
     report_query_error(status, error);
     kt_strvec_free(&terms);
@@ -3297,8 +3317,8 @@ static int dispatch(int argc, char **argv)
                     if (kt_strvec_push(&terms, argv[index]) != 0)
                         break;
                 query_options_init(&options);
-                status = kt_cmd_find(&options, &terms, 10, 0.6, NULL, 0, 0,
-                                     &out, &error);
+                status = kt_cmd_find(&options, 0, 0, NULL, &terms, 10, 0.6,
+                                     NULL, 0, 0, &out, &error);
                 flush_buffer(stdout, &out);
                 report_query_error(status, error);
                 kt_strvec_free(&terms);

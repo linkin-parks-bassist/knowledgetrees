@@ -94,7 +94,8 @@ int kt_cmd_dict(const kt_query_options_t *options, const kt_strvec *roots,
  * the selected branches without requiring a match.  json emits
  * {summary, results:[{address, coverage, weak, status, excerpt}]}.
  */
-int kt_cmd_find(const kt_query_options_t *options, const kt_strvec *terms,
+int kt_cmd_find(const kt_query_options_t *options, int local, int global,
+                const char *root_value, const kt_strvec *terms,
                 int limit, double min_coverage, const char *branch_label,
                 int browse, int json, kt_strbuf *out, char **error);
 

@@ -70,7 +70,11 @@ def main():
         assert run("grep", "UNIQUEREFBETA", actor="cointel_pro").returncode == 1
         scoped = run("grep", "--root", "ref", "-l", "token", actor="cointel_pro")
         assert scoped.returncode == 0 and scoped.stdout.strip() == f"{ref_tree}:what/is/beta.md"
+        ranked = run("find", "--root", "ref", "UNIQUEREFBETA", actor="cointel_pro")
+        assert ranked.returncode == 0 and f"{ref_tree}:what/is/beta.md" in ranked.stdout
         for name, actor in (("work", "cointel_amateur"), ("secret", "cointel_pro")):
+            ranked = run("find", "--root", name, "token", actor=actor)
+            assert ranked.returncode != 0 and not ranked.stdout and "UNIQUE" not in ranked.stderr
             blocked = run("grep", "--root", name, "token", actor=actor)
             assert blocked.returncode != 0 and not blocked.stdout
             assert "UNIQUE" not in blocked.stderr

@@ -448,6 +448,12 @@ def main():
         assert not error and "Canonical procedure fixture." in text and "=== kt prove --local ===" in text
         error, text = tool("status", scope="local")
         assert "local:how/to/bake/the/fixture.md" not in text
+        error, text = tool("find", terms="Whole new body", scope="global")
+        assert not error and "local:" not in text
+        error, text = tool("find", terms="Whole new body", root="local", limit=1)
+        assert not error and "local:what/is/the/fixture.md" in text
+        error, text = tool("find", terms="Whole new body", scope="local", root="global")
+        assert error and "not both" in text
         error, text = tool("grep", pattern="Whole new body")
         assert not error and "local:what/is/the/fixture.md:" in text and "Whole new body." in text
         error, text = tool("grep", pattern="Whole new body", scope="global")
