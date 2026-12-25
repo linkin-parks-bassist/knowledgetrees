@@ -108,7 +108,7 @@ int kt_cmd_find(const kt_query_options_t *options, int local, int global,
 int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                 const char *root_value, const char *pattern,
                 int regex, int ignore_case, int files_only, int context,
-                int limit, int json, kt_strbuf *out, char **error);
+                int limit, int offset, int json, kt_strbuf *out, char **error);
 
 /*
  * `kt how to ...` / `kt where is ...`: walk question words through the tree,

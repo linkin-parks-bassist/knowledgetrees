@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-24T10:04:14+00:00"
+revised_at: "2026-12-25T06:03:30+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -54,7 +54,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   that is neither a command nor a question word (`how`, `where`, `when`, `what`,
   `why`, `who`, `which`, `does`, `is`) is searched as words with a note, matching
   `kt find`, rather than failing with usage output.
-- Exact text: `kt grep PATTERN` searches complete stored lines in default search roots, front matter included. To search just one tree, use `--local`, `--global`, or `--root ROOT` (label or absolute path). Selection precedes counting and `--limit`. It prints `ADDRESS:LINE: excerpt` around the first match per line (exit 1 on no match). Matching is literal and case-sensitive by default. `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps output. Use `--` before a pattern that starts with `-`.
+- Exact text: `kt grep PATTERN` searches complete stored lines in default search roots, front matter included. To search just one tree, use `--local`, `--global`, or `--root ROOT` (label or absolute path). Selection precedes counting and `--limit`. It prints `ADDRESS:LINE: excerpt` around the first match per line (exit 1 on no match). Matching is literal and case-sensitive by default. `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps matching lines or files (default 50). Continue with `--offset N` using the next offset shown. Context does not count toward the limit; overlapping windows mark each selected hit once. Use `--` before a pattern that starts with `-`.
 - Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` gives access back (user's terminal). Approvals whose tree no longer exists are dropped automatically.
 - Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT]` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped `find`/`grep` without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with the reason and counts, without running proofs or writing anything.

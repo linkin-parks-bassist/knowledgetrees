@@ -180,7 +180,13 @@ late in a long paragraph. Compact text, JSON and MCP previews use at most
 160 UTF-8 bytes. If only the path matches, the preview shows the opening text.
 
 `kt grep` and `knowledgetrees.grep` match the entire stored line before
-selecting an excerpt around its first match.
+selecting an excerpt around its first match. When the output shows `next offset: 50`,
+repeat the search with `--offset 50` (MCP: `offset: 50`). The default page holds
+50 matching lines, or 50 files with `-l`. MCP accepts up to 500 per page.
+Context lines don't count toward the limit. Overlapping context windows mark
+each hit on the page once, even when adjacent lines match. For `--json`, advance
+by `printed` while `offset + printed < found`. Each call searches the current
+tree, so restart from zero if the tree changes.
 
 To keep unrelated trees from using up the result limit, scope either search
 before ranking or counting matches. For example, `kt find --local "release date"`

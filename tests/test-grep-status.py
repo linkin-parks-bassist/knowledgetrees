@@ -54,6 +54,24 @@ def main():
         assert re.search(r"bread\.md:\d+- Mix a\.b flour\.", with_context), with_context
         assert re.search(r"bread\.md:\d+: Proof the dough\.", with_context), with_context
         assert re.search(r"bread\.md:\d+- Bake at 220C\.", with_context), with_context
+        # Adjacent hits share context, including across page boundaries.
+        args = ["grep", "-E", "Mix|Proof|Bake|Cool", "-C", "1", "--local"]
+        page = json.loads(kt(*args, "--offset=1", "--limit", "2", "--json"))
+        assert (page["found"], page["offset"], page["printed"]) == (4, 1, 2)
+        assert [m["hit"] for m in page["matches"]] == [False, True, True, False]
+        text = kt(*args, "--offset", "1", "--limit", "2")
+        assert ": Proof the dough." in text and ": Bake at 220C." in text
+        assert "next offset: 3" in text
+        assert "exhausted" in kt(*args, "--offset", "4")
+        kt(*args, "--offset", "-1", expected=2)
+        kt(*args, "--offset", "oops", expected=2)
+        for mode, key in [([], "matches"), (["-l"], "files")]:
+            query = ["grep", "-E", "Tomato|flour|dough", "--json", *mode]
+            whole = json.loads(kt(*query))
+            assert whole["found"] == (2 if mode else 3)
+            pages = [json.loads(kt(*query, "--limit", "1", "--offset", str(i)))
+                     for i in range(whole["found"])]
+            assert [p[key][0] for p in pages] == whole[key]
         assert "global:what/is/the/sauce.md:" in kt("grep", "Tomato")
         # Select before counting or applying the limit, even for canonical paths.
         assert "no_matches" in kt("grep", "--local", "Tomato", expected=1)

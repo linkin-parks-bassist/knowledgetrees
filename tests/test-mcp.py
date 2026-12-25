@@ -474,6 +474,17 @@ def main():
         assert error and "invalid regular expression" in text
         error, text = tool("grep", pattern="")
         assert error
+        many = leaf.with_name("many.md")
+        many.write_text("".join(f"pageMarker{i}\n" for i in range(502)))
+        error, text = tool("grep", pattern="pageMarker", limit=500)
+        assert not error and "next offset: 500" in text and "pageMarker500" not in text
+        error, text = tool("grep", pattern="pageMarker", offset=500, context=1)
+        assert not error and text.splitlines() == [
+            f"local:what/is/the/many.md:{i+1}{'-' if i == 499 else ':'} pageMarker{i}"
+            for i in (499, 500, 501)], text
+        many.unlink()
+        error, text = tool("grep", pattern="x", offset=-1)
+        assert error and "offset" in text
         error, text = tool("grep", pattern="x", limit=0)
         assert error
 

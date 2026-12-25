@@ -2934,7 +2934,7 @@ fail:
 int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                 const char *root_value, const char *pattern,
                 int regex_mode, int ignore_case, int files_only, int context,
-                int limit, int json, kt_strbuf *out, char **error)
+                int limit, int offset, int json, kt_strbuf *out, char **error)
 {
     kt_query_session session;
     kt_json_t *json_document = NULL;
@@ -2951,9 +2951,9 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
         return KT_ERROR_RESULT(error, "kt: output is required");
     if (pattern == NULL)
         return KT_ERROR_RESULT(error, "kt: pattern is required");
-    if (limit < 1 || context < 0)
+    if (limit < 1 || context < 0 || offset < 0)
         return KT_ERROR_RESULT(error,
-                               "kt: --limit must be positive and --context "
+                               "kt: --limit must be positive and --context and --offset "
                                "non-negative");
     if (regex_mode) {
         int flags = REG_EXTENDED | (ignore_case ? REG_ICASE : 0);
@@ -3074,7 +3074,7 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
             }
             if (files_only) {
                 found++;
-                if (printed < (size_t)limit) {
+                if (found > (size_t)offset && printed < (size_t)limit) {
                     int emit_status = json
                         ? json_append_string(json_matches, address.data)
                         : (kt_strbuf_appendf(out, "%s\n", address.data) == 0
@@ -3091,38 +3091,35 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                     printed++;
                 }
             } else {
-                unsigned char *emitted = calloc(line_count ? line_count : 1, 1);
-                size_t hit_index;
-                if (emitted == NULL) {
-                    free(relative);
-                    kt_strbuf_free(&address);
-                    free(lines);
-                    free(hits);
-                    query_error(error, "kt: out of memory");
-                    status = KT_QUERY_ERROR;
-                    goto done;
-                }
-                for (hit_index = 0; hit_index < hit_count; hit_index++) {
+                /* Select the page before merging context windows. A later
+                 * hit may already appear inside an earlier hit's context. */
+                size_t first = found < (size_t)offset ? (size_t)offset - found : 0;
+                size_t stop = first + ((size_t)limit - printed);
+                size_t hit_index, next_line = 0, next_hit = first;
+                if (stop > hit_count)
+                    stop = hit_count;
+                found += hit_count;
+                for (hit_index = first; hit_index < stop; hit_index++) {
                     size_t hit = hits[hit_index];
                     size_t begin;
                     size_t end;
                     size_t line_number;
 
-                    found++;
-                    if (printed >= (size_t)limit)
-                        continue;
                     printed++;
                     begin = hit > (size_t)context ? hit - (size_t)context : 0;
                     end = hit + (size_t)context + 1;
                     if (end > line_count)
                         end = line_count;
+                    if (begin < next_line)
+                        begin = next_line;
+                    next_line = end;
                     for (line_number = begin; line_number < end;
                          line_number++) {
                         char *text;
                         int emit_status = 0;
-                        if (emitted[line_number])
-                            continue;
-                        emitted[line_number] = 1;
+                        int is_hit = next_hit < stop && hits[next_hit] == line_number;
+                        if (is_hit)
+                            next_hit++;
                         text = context_text(&lines[line_number]);
                         if (text == NULL) {
                             emit_status = -1;
@@ -3136,7 +3133,7 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                                         != 0 ||
                                     json_set_string(item, "text", text) != 0 ||
                                     json_set_bool(item, "hit",
-                                                  line_number == hit) != 0 ||
+                                                  is_hit) != 0 ||
                                     !kt_json_array_push(json_matches, item)) {
                                 kt_json_free(item);
                                 emit_status = -1;
@@ -3144,7 +3141,7 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                         } else if (kt_strbuf_appendf(
                                        out, "%s:%zu%c", address.data,
                                        line_number + 1,
-                                       line_number == hit ? ':' : '-') != 0) {
+                                       is_hit ? ':' : '-') != 0) {
                             emit_status = -1;
                         } else if (text[0] != '\0' &&
                                    kt_strbuf_appendf(out, " %s", text) != 0) {
@@ -3154,7 +3151,6 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                         }
                         free(text);
                         if (emit_status != 0) {
-                            free(emitted);
                             free(relative);
                             kt_strbuf_free(&address);
                             free(lines);
@@ -3165,7 +3161,6 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
                         }
                     }
                 }
-                free(emitted);
             }
             free(relative);
             kt_strbuf_free(&address);
@@ -3176,6 +3171,7 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
     if (json) {
         if (json_set_int(json_document, "found", (int64_t)found) != 0 ||
                 json_set_int(json_document, "printed", (int64_t)printed) != 0 ||
+                json_set_int(json_document, "offset", offset) != 0 ||
                 json_set_bool(json_document, "files_only", files_only) != 0 ||
                 !kt_json_object_set(json_document,
                                     files_only ? "files" : "matches",
@@ -3207,10 +3203,12 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
         status = KT_QUERY_MISS;
         goto done;
     }
-    if (found > printed) {
+    if (printed == 0) {
+        (void)kt_strbuf_appendf(out, "(offset %d exhausted; %zu total)\n", offset, found);
+    } else if (found > (size_t)offset + printed) {
         (void)kt_strbuf_appendf(
-            out, "(showing %zu of %zu; raise --limit or narrow the pattern)\n",
-            printed, found);
+            out, "(showing %zu of %zu; next offset: %zu)\n",
+            printed, found, (size_t)offset + printed);
     }
     status = KT_QUERY_OK;
 

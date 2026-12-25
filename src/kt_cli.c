@@ -538,7 +538,7 @@ static const command_help COMMAND_HELP[] = {
       "  --no-verifiable       clear verifiable metadata\n"
       "  --json                emit machine-readable output\n" },
     { "grep",
-      "usage: kt grep [-h] [-E] [-i] [-l] [-C CONTEXT] [--limit LIMIT] [--json]\n"
+      "usage: kt grep [-h] [-E] [-i] [-l] [-C CONTEXT] [--offset N] [--limit LIMIT] [--json]\n"
       "               [--local | --global | --root ROOT] pattern",
       "literal or regex search across permitted roots; matches full lines and displays excerpts",
       "  pattern               text to find; use -- before a pattern beginning with -\n"
@@ -551,7 +551,8 @@ static const command_help COMMAND_HELP[] = {
       "                        print only leaf addresses\n"
       "  -C, --context N       lines of context around each match\n"
       "  --limit LIMIT         maximum matches (default 50)\n"
-      "  --json                emit {found, printed, files_only, matches}\n" },
+      "  --offset N            skip N matching lines or files before limiting (default 0)\n"
+      "  --json                emit found, printed, offset, files_only and matches or files\n" },
     { "status",
       "usage: kt status [-h] [--local | --global | --root ROOT] [--json]",
       "list non-green leaves with reasons, without running proofs",
@@ -767,6 +768,7 @@ static int cmd_grep(int argc, char **argv, int start)
     int files_only = 0;
     int context = 0;
     int limit = 50;
+    int offset = 0;
     int json = 0;
     int status;
     int index;
@@ -810,6 +812,16 @@ static int cmd_grep(int argc, char **argv, int start)
         if (matched == 1) {
             if (parse_int_value(value, &limit) != 0) {
                 fail_message("argument --limit: invalid int value: '%s'", value);
+                return 2;
+            }
+            continue;
+        }
+        matched = need_value(argument, "--offset", argc, argv, &index, &value);
+        if (matched == -1)
+            return 2;
+        if (matched == 1) {
+            if (parse_int_value(value, &offset) != 0) {
+                fail_message("argument --offset: invalid int value: '%s'", value);
                 return 2;
             }
             continue;
@@ -867,7 +879,7 @@ static int cmd_grep(int argc, char **argv, int start)
     query_options_init(&options);
     status = kt_cmd_grep(&options, local, global, root, pattern,
                          regex_mode, ignore_case,
-                         files_only, context, limit, json, &out, &error);
+                         files_only, context, limit, offset, json, &out, &error);
     flush_buffer(stdout, &out);
     report_query_error(status, error);
     return status;

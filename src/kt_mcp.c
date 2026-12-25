@@ -2005,6 +2005,7 @@ static kt_json_t *build_tools(void)
             props_add(properties, "ignore_case", prop_bool()) != 0 ||
             props_add(properties, "files_only", prop_bool()) != 0 ||
             props_add(properties, "context", prop_integer(0, 10)) != 0 ||
+            props_add(properties, "offset", prop_integer(0, INT32_MAX)) != 0 ||
             props_add(properties, "limit", prop_integer(1, 500)) != 0)
         goto fail;
     {
@@ -2012,7 +2013,7 @@ static kt_json_t *build_tools(void)
         if (append_tool(tools, make_tool(
                 "grep", "Exact text search",
                 "Literal (or regex) text search over leaf text in default search roots or one selected root, like `kt grep`. Use it to find every "
-                "place that states a fact. Matches full lines and returns ADDRESS:LINE: excerpt.",
+                "place that states a fact. Returns ADDRESS:LINE: excerpts. Pass the next offset to skip matching lines or files, excluding context.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
     }
@@ -3604,6 +3605,8 @@ static int tool_grep(kt_json_t *arguments, tool_outcome *outcome,
     int ignore_case;
     int files_only;
     int64_t context = 0;
+    int64_t offset = 0;
+    int has_offset = 0;
     int64_t limit = 0;
     int has_context = 0;
     int has_limit = 0;
@@ -3624,6 +3627,7 @@ static int tool_grep(kt_json_t *arguments, tool_outcome *outcome,
     files_only = json_is_true(kt_json_object_get(arguments, "files_only"));
     if (int_arg(arguments, "context", 0, 10, &context, &has_context,
                 error) != 0 ||
+            int_arg(arguments, "offset", 0, INT32_MAX, &offset, &has_offset, error) != 0 ||
             int_arg(arguments, "limit", 1, 500, &limit, &has_limit,
                     error) != 0)
         goto done;
@@ -3634,7 +3638,7 @@ static int tool_grep(kt_json_t *arguments, tool_outcome *outcome,
                          scope != NULL && strcmp(scope, "global") == 0,
                          root, pattern, regex, ignore_case, files_only,
                          has_context ? (int)context : 0,
-                         has_limit ? (int)limit : 50, 0, &out, &api_error);
+                         has_limit ? (int)limit : 50, (int)offset, 0, &out, &api_error);
     if (finish_text(&out, NULL, status, &api_error, "kt grep",
                     &outcome->text, error) != 0)
         goto done;
