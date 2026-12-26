@@ -508,6 +508,9 @@ def main():
         bad.write_text("Failure fixture.\n\nProof:\n\n```sh\necho MCP_CAUSE >&2\nexit 17\n```\n")
         error, text = tool("prove", scope="local", tokens=["diagnostic"], stamp=False)
         assert not error and "local:diagnostic.md line=" in text and "exit 17; stderr tail: MCP_CAUSE" in text
+        bad.write_text("Silent fixture.\n\nProof:\n\n```sh\nexec >/dev/null 2>&1\nsleep 2\n```\n")
+        error, text = tool("prove", scope="local", tokens=["diagnostic"], timeout=0.25)
+        assert not error and "1 timed out" in text and "INCOMPLETE" in text, text
         bad.unlink()
         error, text = tool("undo", address=address)
         assert not error and "Line two." in leaf.read_text(), "a status stamp is not a change to the answer, so undo still works"

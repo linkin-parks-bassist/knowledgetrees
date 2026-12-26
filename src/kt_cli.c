@@ -10,6 +10,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -2065,8 +2066,8 @@ static int cmd_prove(int argc, char **argv, int start)
         if (matched == -1)
             goto fail;
         if (matched == 1) {
-            if (parse_double_value(value, &timeout) != 0 || timeout <= 0.0) {
-                fail_message("argument --timeout: timeout must be positive");
+            if (parse_double_value(value, &timeout) != 0 || !isfinite(timeout) || timeout <= 0.0) {
+                fail_message("argument --timeout: timeout must be positive and finite");
                 goto fail;
             }
             continue;

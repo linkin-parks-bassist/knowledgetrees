@@ -281,6 +281,11 @@ concrete assertions, not policy, plans, instructions, or opinions. Repository
 behavior can be backed by focused regression tests. Proof execution does not
 certify unproved prose, agreement between leaves, or adequate coverage.
 
+`kt prove --timeout 5` gives each proof five seconds (default: 30). The
+deadline covers both process exit and output collection, even when a command
+redirects both streams or a background process inherits a pipe. A timeout
+counts as `INCOMPLETE`, so check the summary even when the exit code is zero.
+
 | State | Meaning and required action |
 | --- | --- |
 | Green | No current lifecycle warning; check evidence and scope before reliance. Proof-free leaves can be green. |

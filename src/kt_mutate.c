@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -3697,7 +3698,9 @@ static int append_pipe_data(kt_strbuf *buffer, int descriptor)
         if (count > 0) {
             if (kt_strbuf_append_len(buffer, chunk, (size_t)count) != 0)
                 return -1;
-            continue;
+            /* Give the other stream and the deadline a turn even if the
+             * writer never lets this pipe empty. */
+            return 0;
         }
         if (count == 0)
             return 1;
@@ -3725,6 +3728,7 @@ static int run_proof(const char *command, const char *script,
     int status = 0;
     int waited = 0;
     int timed_out = 0;
+    int poll_failed = 0;
 
     memset(result, 0, sizeof(*result));
     if (strcmp(command, "bash") == 0) {
@@ -3795,7 +3799,7 @@ static int run_proof(const char *command, const char *script,
                 fcntl(descriptors[1], F_GETFL) | O_NONBLOCK);
     (void)clock_gettime(CLOCK_MONOTONIC, &started);
 
-    while (active[0] || active[1]) {
+    for (;;) {
         struct pollfd poll_fds[2];
         int map[2];
         int count = 0;
@@ -3803,19 +3807,34 @@ static int run_proof(const char *command, const char *script,
         int index;
         int ready;
 
-        if (!timed_out) {
+        /* EOF can precede exit (e.g. exec >/dev/null 2>&1). Keep the
+         * leader unreaped while pipes remain open so its process group
+         * can still be killed safely if a descendant holds a writer. */
+        if (!active[0] && !active[1]) {
+            pid_t child = waitpid(process, &status, WNOHANG);
+            if (child == process) {
+                waited = 1;
+                break;
+            }
+            if (child < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+        }
+        {
             struct timespec now;
             double elapsed;
             (void)clock_gettime(CLOCK_MONOTONIC, &now);
             elapsed = (double)(now.tv_sec - started.tv_sec) +
                       (double)(now.tv_nsec - started.tv_nsec) / 1e9;
             if (elapsed >= timeout) {
-                (void)kill(-process, SIGKILL);
-                (void)kill(process, SIGKILL);
                 timed_out = 1;
-                continue;
+                /* A detached writer may survive the group signal. */
+                break;
             }
-            timeout_ms = (int)((timeout - elapsed) * 1000.0) + 1;
+            double remaining_ms = (timeout - elapsed) * 1000.0;
+            timeout_ms = remaining_ms >= INT_MAX ? INT_MAX : (int)remaining_ms + 1;
         }
         for (index = 0; index < 2; index++) {
             if (!active[index])
@@ -3826,10 +3845,14 @@ static int run_proof(const char *command, const char *script,
             map[count] = index;
             count++;
         }
+        /* Without a pipe wakeup, check for child exit at short intervals. */
+        if (!count && timeout_ms > 5)
+            timeout_ms = 5;
         ready = poll(poll_fds, (nfds_t)count, timeout_ms);
         if (ready < 0) {
             if (errno == EINTR)
                 continue;
+            poll_failed = 1;
             break;
         }
         if (ready == 0)
@@ -3850,6 +3873,10 @@ static int run_proof(const char *command, const char *script,
             }
         }
     }
+    if (timed_out || poll_failed) {
+        (void)kill(-process, SIGKILL);
+        (void)kill(process, SIGKILL);
+    }
     if (active[0]) {
         close(descriptors[0]);
         active[0] = 0;
@@ -3858,7 +3885,7 @@ static int run_proof(const char *command, const char *script,
         close(descriptors[1]);
         active[1] = 0;
     }
-    for (;;) {
+    while (!waited && (timed_out || poll_failed)) {
         pid_t waited_process = waitpid(process, &status, 0);
         if (waited_process == process) {
             waited = 1;
@@ -3869,7 +3896,7 @@ static int run_proof(const char *command, const char *script,
         break;
     }
     result->timed_out = timed_out;
-    if (!waited) {
+    if (!waited || poll_failed) {
         snprintf(result->detail, sizeof(result->detail),
                  "could not execute proof");
         result->passed = 0;

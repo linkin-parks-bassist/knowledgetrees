@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-14T01:34:36+00:00"
+revised_at: "2026-12-26T15:06:25+00:00"
 ---
 
 Run `python3 -B tests/test-proofs.py`. It checks that every executable predicate
@@ -25,7 +25,7 @@ deadline making the test stale.
 The test also covers the `verifiable: true` exception: complete passing proofs
 clear sticky falsification and write green while leaving the answer bytes
 unchanged; a zero-proof declaration, invalid Boolean value, skipped proof, or
-failing proof becomes brown. A proof that outlives `--timeout` (30 s per proof by default) leaves its leaf yellow and the summary `INCOMPLETE`, while a genuine failure beside it still makes the leaf brown; `tests/test-proofs.py` covers both.
+failing proof becomes brown. A proof that outlives `--timeout` (30 s per proof by default) leaves its leaf yellow and the summary `INCOMPLETE`, while a genuine failure beside it still makes the leaf brown. The deadline covers child exit after both streams close and pipe collection when a detached writer survives. The CLI fixtures check both cases, continued execution of a quick redirected proof and rejection of nonfinite timeouts. `python3 -B tests/test-mcp.py` exercises the same deadline through the persistent server.
 
 Run `python3 -B tests/test-metadata.py` for the flat schema, manual
 whole-leaf `checked_at` timestamp, rejected unsupported fields and date-only

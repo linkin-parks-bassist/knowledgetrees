@@ -13,9 +13,9 @@ TOOLS = Path(__file__).resolve().parents[1] / "tools"
 COMMAND = [str(TOOLS / "kt"), "prove"]
 
 
-def run(root, *arguments, expected=0, environment=None):
+def run(root, *arguments, expected=0, environment=None, watchdog=None):
     result = subprocess.run([*COMMAND, "--root", str(root), *arguments],
-                            capture_output=True, text=True, cwd=root.parent,
+                            capture_output=True, text=True, cwd=root.parent, timeout=watchdog,
                             env={**os.environ, **(environment or {}), "KT_CONFIG": str(root.parent / "access.json")})
     assert result.returncode == expected, (result.stdout, result.stderr)
     return result
@@ -212,9 +212,6 @@ with tempfile.TemporaryDirectory(prefix="leaf-state-test-") as temporary:
                              "Proofs: 1 total · 0 valid · 1 failed · FAIL\n")
     assert "brown local:brown.md" in result.stderr
 
-print("proof marker and lifecycle integration checks passed")
-
-
 # A proof that outlives its per-proof timeout leaves its leaf unverified (yellow), not falsified;
 # a genuine failure beside it still makes the leaf brown.
 with tempfile.TemporaryDirectory(prefix="proof-timeout-test-") as temporary:
@@ -231,3 +228,35 @@ with tempfile.TemporaryDirectory(prefix="proof-timeout-test-") as temporary:
                     "A false assertion.\n\nProof:\n\n```bash\nfalse\n```\n")
     run(root, "--timeout", "0.5", expected=1)
     assert "status: brown" in both.read_text()
+
+
+# Closing both streams must not let a late success escape the deadline.
+with tempfile.TemporaryDirectory(prefix="proof-closed-streams-") as temporary:
+    root = Path(temporary) / ".knowledge"
+    root.mkdir()
+    leaf = root / "redirect.md"
+    leaf.write_text("Slow check.\n\nProof:\n\n```bash\nexec >/dev/null 2>&1\n"
+                    "sleep 1\ntouch late\n```\n\nNext check.\n\nProof:\n\n"
+                    "```bash\nexec >/dev/null 2>&1\ntouch next\n```\n")
+    result = run(root, "--timeout", "0.25")
+    assert "1 timed out" in result.stdout and "INCOMPLETE" in result.stdout, result
+    assert "status: yellow" in leaf.read_text()
+    assert (root.parent / "next").exists() and not (root.parent / "late").exists()
+    for invalid in ("nan", "inf"):
+        assert "positive and finite" in run(root, "--timeout", invalid, expected=2).stderr
+
+
+# A process outside the proof group can keep both writers open after the
+# leader exits. The runner must return before that unrelated writer exits.
+with tempfile.TemporaryDirectory(prefix="proof-held-streams-") as temporary:
+    root = Path(temporary) / ".knowledge"
+    root.mkdir()
+    leaf = root / "held.md"
+    leaf.write_text("Inherited pipes.\n\nProof:\n\n```python\n"
+                    "import subprocess\n"
+                    "subprocess.Popen(['sleep', '2'], start_new_session=True)\n"
+                    "```\n")
+    result = run(root, "--timeout", "0.25", watchdog=1.5)
+    assert "1 timed out" in result.stdout, result
+
+print("proof marker and lifecycle integration checks passed")
