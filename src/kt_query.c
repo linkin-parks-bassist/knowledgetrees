@@ -614,8 +614,8 @@ static int session_require_root(kt_query_session *session, const char *root,
             query_error(error,
                         "kt: root '%s' requires approval; ask the user with the "
                         "knowledgetrees.access_request tool if you have it, "
-                        "otherwise have them run in their terminal: kt access "
-                        "%s allow --scope project",
+                        "otherwise have them run: kt access "
+                        "%s allow --scope project --confirm",
                         identity, quoted);
             free(quoted);
             status = KT_QUERY_ACCESS;
@@ -2371,6 +2371,7 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
     if (page) {
         page->found = row_count;
         page->printed = shown;
+        page->adequate = 0;
     }
     if (row_count == 0 && !json) {
         if (!session->pretty) {
@@ -2406,6 +2407,8 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
     } else {
         adequate_count = row_count;
     }
+    if (page)
+        page->adequate = adequate_count;
     adequate = adequate_count > 0;
     if (json) {
         kt_json_t *document = kt_json_object();
@@ -2436,6 +2439,8 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
         if (json_set_string(document, "summary", summary.data) != 0 ||
                 json_set_int(document, "offset", start) != 0 ||
                 json_set_int(document, "found", row_count) != 0 ||
+                json_set_int(document, "adequate", adequate_count) != 0 ||
+                json_set_bool(document, "truncated", end < row_count) != 0 ||
                 json_set_int(document, "printed", shown) != 0) {
             kt_strbuf_free(&summary);
             kt_json_free(document);
@@ -2545,7 +2550,7 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
         }
         if (kt_strbuf_append(out, " coverage=lexical") != 0 ||
                 (start && kt_strbuf_appendf(out, " offset=%zu", start) != 0) ||
-                (page && end < row_count &&
+                (page && !branch_label && end < row_count &&
                  kt_strbuf_appendf(out, " next offset: %zu", end) != 0) ||
                 kt_strbuf_append_char(out, '\n') != 0) {
             query_error(error, "kt: out of memory");
@@ -2598,7 +2603,7 @@ static int find_impl(kt_query_session *session, const kt_strvec *input_terms,
             }
         }
         free(query);
-        if (page && end < row_count &&
+        if (page && !branch_label && end < row_count &&
                 kt_strbuf_appendf(out, " (next page: --offset %zu)", end) != 0)
             goto nomem_output;
         if (kt_strbuf_append(out, "\n\n") != 0)
@@ -3282,7 +3287,8 @@ fail:
 }
 
 int kt_cmd_lookup(const kt_query_options_t *options, const kt_strvec *question,
-                  int limit, double min_coverage, kt_strbuf *out,
+                  int limit, double min_coverage, kt_find_page *page,
+                  kt_strbuf *out,
                   kt_strbuf *err, char **error)
 {
     kt_query_session session;
@@ -3616,7 +3622,7 @@ int kt_cmd_lookup(const kt_query_options_t *options, const kt_strvec *question,
             }
             if (session.pretty)
                 (void)kt_strbuf_appendf(out, "Search branch: %s\n\n", label);
-            result = find_impl(&session, &terms, &terms, limit, NULL, min_coverage,
+            result = find_impl(&session, &terms, &terms, limit, page, min_coverage,
                                branches, branch_count, browse || terms.len == 0,
                                0, label, out, error);
             if (label != prefix)

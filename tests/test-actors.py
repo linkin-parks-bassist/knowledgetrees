@@ -3,27 +3,11 @@
 import json
 import os
 from pathlib import Path
-import pty
 import subprocess
 import tempfile
-from unittest.mock import patch
 
 CLI = Path(__file__).resolve().parents[1] / 'tools/kt'
 SERVER = CLI.with_name('kt-mcp')
-
-
-def run_tty(arguments, cwd, response='y', expected=0):
-    """Run an interactive command with a pseudo-terminal on stdin."""
-    master, slave = pty.openpty()
-    try:
-        os.write(master, (response if response.endswith('\n') else response + '\n').encode())
-        result = subprocess.run([str(CLI), *arguments], cwd=cwd, stdin=slave,
-                                capture_output=True, text=True)
-    finally:
-        os.close(slave)
-        os.close(master)
-    assert result.returncode == expected, (arguments, result.stdout, result.stderr)
-    return result
 
 
 def main():
@@ -52,9 +36,7 @@ def main():
         command('open', 'vault:answer.md', expected=3)
         command('actor', 'coin', 'allow', expected=3)
         assert json.loads(config.read_text()) == original
-        with patch.dict(os.environ, env, clear=True):
-            result = run_tty(('actor', 'coin', 'allow'), cwd=projects[0])
-        assert "Save 'allow' actor decision? [y/N] " in result.stdout
+        assert '[y/N]' not in command('actor', 'coin', 'allow', '--confirm')
         granted = json.loads(config.read_text())
         assert granted['projects'] == original['projects'] and granted['roots'] == original['roots']
         for project in projects:

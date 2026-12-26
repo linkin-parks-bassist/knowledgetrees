@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-02T10:57:23+11:00"
+revised_at: "2026-12-26T06:06:20+00:00"
 ---
 
 The implementation has one semantic spine: a self-contained C11 core library (`src/kt_*.{h,c}`, built via `Makefile` with `gcc -std=c11 -Wall -Wextra -O2`) that compiles into three native binaries—`tools/kt`, `tools/kt-mcp`, and `tools/kt-hooks`. All three link the core library directly in-process so there is no Python startup overhead and no per-call subprocess spawning.
@@ -17,7 +17,7 @@ The implementation has one semantic spine: a self-contained C11 core library (`s
 
 ## Binaries and harness integration
 
-- `tools/kt` (`src/kt_cli.c`): native CLI entrypoint with full subcommand, flag, exit-code (including exit 5 for length bounces), and interactive confirmation parity.
+- `tools/kt` (`src/kt_cli.c`): native CLI entrypoint with full subcommand, flag, exit-code (including exit 5 for length bounces), and non-interactive policy changes requiring `--confirm`.
 - `tools/kt-mcp` (`src/kt_mcp.c`): newline-delimited JSON-RPC 2.0 stdio MCP server exposing all 23 unprefixed tools directly in-process over a persistent `kt_cache_t` (zero `fork`/`exec` per tool call), including read-tracking for `renew` and access elicitation with one-time continuation IDs.
 - `tools/kt-hooks` (`src/kt_hooks.c`): native startup and rate-limited frontier-maintenance hooks for Claude Code, Codex, OpenCode, and Copilot CLI.
 

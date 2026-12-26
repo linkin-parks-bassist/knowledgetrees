@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T02:03:52+00:00"
+revised_at: "2026-12-26T06:07:11+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -9,7 +9,7 @@ This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when a
 
 Successful mutations are silent by default. Successful init/add/rewrite/remove/move/combine/register operations and
 identical no-ops emit no stdout or stderr unless `--json` asks for the result; otherwise check exit 0. Access/permissions changes
-retain required consent prompts and disclosures, without post-save receipts.
+require explicit user authorization and `--confirm`, as do actor changes. The CLI never prompts.
 Reads, searches, help, policy inspection, dry-run previews and explicitly verbose
 proof checks return the requested information. Commands that accept `--json` emit
 exactly one JSON document on stdout on success, including dry-run previews,
@@ -55,8 +55,8 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   `why`, `who`, `which`, `does`, `is`) is searched as words with a note, matching
   `kt find`, rather than failing with usage output.
 - Exact text: `kt grep PATTERN` searches complete stored lines in default search roots, front matter included. To search just one tree, use `--local`, `--global`, or `--root ROOT` (label or absolute path). Selection precedes counting and `--limit`. It prints `ADDRESS:LINE: excerpt` around the first match per line (exit 1 on no match). Matching is literal and case-sensitive by default. `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps matching lines or files (default 50). Continue with `--offset N` using the next offset shown. Context does not count toward the limit; overlapping windows mark each selected hit once. Use `--` before a pattern that starts with `-`.
-- Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` gives access back (user's terminal). Approvals whose tree no longer exists are dropped automatically.
-- Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT]` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped `find`/`grep` without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
+- Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all] --confirm` gives access back. Approvals whose tree no longer exists are dropped automatically.
+- Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT] --confirm` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped `find`/`grep` without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with the reason and counts, without running proofs or writing anything.
 - Structural audit: `kt audit [--local|--global|--root ROOT]` scans answer bodies without writing, excluding the core operating-instruction paths listed below. More than 1,000 words is `suspect`; six or more ISO or written date-shaped strings are `quite-suspect`. These labels request classification and never change lifecycle state or diagnose poisoning. Dates are legitimate in current machine state, schedules, queues, event records, and protocol/version identifiers; do not rewrite those merely because they are reported.
   The exact root-relative audit exemptions are:
@@ -129,7 +129,7 @@ check each kt command rather than letting a later successful command hide failur
 Use `kt where is vivado` or `kt how to make a plan` for branch-directed lookup.
 Words are consumed as directories one at a time. At the first unmatched word,
 the remaining words are ranked only among leaves beneath the matched prefix.
-If no candidate meets the default 60% meaningful-keyword coverage threshold,
+If no candidate meets the default 80% meaningful-keyword coverage threshold,
 search widens to the parent,
 one level at a time. This transparent lexical-coverage heuristic is not confidence
 or semantic similarity. `kt where is _` lists location leaves without a query.
@@ -143,7 +143,7 @@ rationale. Other complete question prefixes can be navigated under these starter
 
 Scope `kt find` before ranking with `--local`, `--global`, or `--root ROOT` (label or absolute path). Matching ignores case;
 question-shaped paths receive higher scores than body matches. Scores measure lexical relevance, not correctness.
-Use `--limit N` (default 10) and the displayed `--offset N` to continue through ranked results or `--browse` listings. With `--json`, advance by `printed` while `offset + printed < found`. Restart from zero if the tree changes.
+Use distinctive terms. Ranked lookup and find default to three results. Use `--limit N` and the displayed `--offset N` to continue through ranked results or `--browse` listings. With `--json`, advance by `printed` while `truncated` is true (`offset + printed < found`). `found` includes weak hits; `adequate` counts all qualifying hits. Ranked MCP lookups report the same counts. Restart from zero if the tree changes.
 A no-match result exits 1 but does not establish that knowledge is absent.
 When `kt` fails to find needed information, you MUST determine whether a leaf
 exists: retry distinctive terms/synonyms and inspect plausible paths in the applicable
@@ -185,8 +185,7 @@ complete answers. Open the chosen leaf before relying on it.
 
 Use `kt --pretty find leaves`, `kt find leaves --pretty`, or
 `kt where is vivado --pretty` for the expanded human layout. Pretty mode retains
-scores, longer excerpts, spacing, reminders, and terminal-only colors; `NO_COLOR`
-disables colors. Default output never emits ANSI colors, including in a terminal.
+scores, longer excerpts, spacing and reminders. Both layouts use plain text without colors, progress displays or pagers.
 Both modes preserve the complete content of exact question hits and `kt open`,
 including frontmatter and marked inline expansions. `open --raw` preserves source; output gains a final newline when needed. Search modes share ordering, limits, access checks, and exit statuses.
 Empty or weak-only keyword matches exit 1; blocked root access exits 3.
@@ -196,15 +195,15 @@ The installer puts the script in the global `.tools/kt` and links `~/.local/bin/
 
 ## MCP tools
 
-When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `add`, `prove`, `status`, `audit`, `find` and `grep` accept approved roots. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; use actor policy for identity-owned access. Otherwise confirm the least sufficient authorized scope. Direct policy changes and the permissions bypass remain terminal-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
+When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `add`, `prove`, `status`, `audit`, `find` and `grep` accept approved roots. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; use actor policy for identity-owned access. Otherwise confirm the least sufficient authorized scope. Direct policy changes and the permissions bypass remain CLI-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
 
 ## Persistent access settings
 
-`kt --dangerously-skip-permissions` (or `kt permissions --dangerously-skip-permissions`)
-saves a persistent bypass after user-terminal [y/N] confirmation. Inspect with
-`kt permissions`; disable with `kt permissions --reset`. Bypass ignores ordinary
+`kt --dangerously-skip-permissions --confirm` (or `kt permissions --dangerously-skip-permissions --confirm`)
+saves a persistent bypass. Inspect with
+`kt permissions`; disable with `kt permissions --reset --confirm`. Bypass ignores ordinary
 ask/deny and grants, but not force-private. Set a root-wide private exception with
-`kt access /path/to/root force-private`; it is hidden/unavailable outside exact local
+`kt access /path/to/root force-private --confirm`; it is hidden/unavailable outside exact local
 scope. See [root access](../control/knowledge/root/access.md) for precedence and aliases.
 
 Lookup loads root access once and lazily reuses leaf text only within that lookup.

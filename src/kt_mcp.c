@@ -1959,7 +1959,7 @@ static kt_json_t *build_tools(void)
         if (append_tool(tools, make_tool(
                 "lookup", "Look up by question",
                 "Look something up by natural question (instead of `kt how to ...` in the shell). Start with where is, how to, "
-                "when to, what is, why is/does, does, or is. An exact hit returns the leaf itself; otherwise ranked matches. "
+                "when to, what is, why is/does, does, or is. An exact hit returns the leaf itself; otherwise up to 3 ranked matches (80% coverage for adequacy). "
                 "A question that does not start with one of those words is treated as ranked keyword search, the same as "
                 "knowledgetrees.find, and says so. An exact hit is always the complete leaf answer plus its Revision hash; "
                 "ranked excerpts are selectors, not "
@@ -1985,8 +1985,8 @@ static kt_json_t *build_tools(void)
     {
         static const char *const req[] = { "terms" };
         if (append_tool(tools, make_tool(
-                "find", "Broad search",
-                "Rank keywords in default search roots or one selected tree. Returns root-qualified addresses to open with knowledgetrees.read. "
+                "find", "Ranked search",
+                "Use specific keywords in default search roots or one selected tree. Defaults: 3 results, 80% coverage. Returns root-qualified addresses to open with knowledgetrees.read. "
                 "Text and structured results include short excerpts around matching keywords. Pass the next offset to skip ranked results.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
@@ -2721,6 +2721,7 @@ static int set_counts_from_line(kt_json_t *object, const char *line)
 }
 
 static int parse_find_output(const char *text, int exit_status,
+                             const kt_find_page *page,
                              kt_json_t **out, char **error)
 {
     text_lines lines;
@@ -2739,6 +2740,11 @@ static int parse_find_output(const char *text, int exit_status,
         return fail(error, "out of memory");
     }
     set_string(document, "summary", lines.length > 0 ? lines.items[0] : "");
+    set_int(document, "offset", page->offset);
+    set_int(document, "found", page->found);
+    set_int(document, "printed", page->printed);
+    set_int(document, "adequate", page->adequate);
+    set_bool(document, "truncated", (size_t)page->offset + page->printed < page->found);
     for (index = 1; index < lines.length; index++) {
         kt_strvec parts = KT_STRVEC_INIT;
         kt_json_t *item;
@@ -3457,7 +3463,9 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
         char *api_error = NULL;
         char *exact = NULL;
 
-        status = kt_cmd_lookup(&options, &terms, 10, 0.6, &out, &err,
+        kt_find_page page = {0};
+        status = kt_cmd_lookup(&options, &terms, KT_SEARCH_LIMIT,
+                               KT_SEARCH_COVERAGE, &page, &out, &err,
                                &api_error);
         if (status == 0 && err.data != NULL) {
             text_lines lines;
@@ -3533,10 +3541,10 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
             kt_strbuf_free(&err);
             goto done;
         }
+        result = parse_find_output(out.data != NULL ? out.data : "", status,
+                                   &page, &outcome->structured, error);
         kt_strbuf_free(&out);
         kt_strbuf_free(&err);
-        outcome->structured = NULL;
-        result = 0;
     }
     goto done;
 
@@ -3580,21 +3588,18 @@ static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
     status = kt_cmd_find(&options,
                          scope != NULL && strcmp(scope, "local") == 0,
                          scope != NULL && strcmp(scope, "global") == 0,
-                         root, &terms, has_limit ? (int)limit : 10, &page,
-                         has_minimum ? minimum : 0.6, NULL, 0, 0, &out,
+                         root, &terms, has_limit ? (int)limit : KT_SEARCH_LIMIT, &page,
+                         has_minimum ? minimum : KT_SEARCH_COVERAGE, NULL, 0, 0, &out,
                          &api_error);
     if (finish_text(&out, NULL, status, &api_error, "kt find",
                     &outcome->text, error) != 0)
         goto done;
-    if (parse_find_output(out.data != NULL ? out.data : "", status,
+    if (parse_find_output(out.data != NULL ? out.data : "", status, &page,
                           &outcome->structured, error) != 0) {
         free(outcome->text);
         outcome->text = NULL;
         goto done;
     }
-    set_int(outcome->structured, "offset", page.offset);
-    set_int(outcome->structured, "found", page.found);
-    set_int(outcome->structured, "printed", page.printed);
     result = 0;
 
 done:
@@ -5176,7 +5181,7 @@ static int tool_access_status(kt_json_t *arguments, tool_outcome *outcome,
             }
             if (kt_path_definitely_missing(entry_root) &&
                     kt_strbuf_append(&value,
-                        "; TREE MISSING (kt access ROOT revoke --scope all removes its registration)") != 0) {
+                        "; TREE MISSING (kt access ROOT revoke --scope all --confirm removes its registration)") != 0) {
                 kt_strbuf_free(&value);
                 kt_access_decision_free(&decision);
                 fail(error, "out of memory");
@@ -5801,7 +5806,7 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
     }
     if (policy == KT_ACCESS_DENY) {
         fail(error,
-             "that root is denied by the user's policy; only the user can change that, deliberately, in their own terminal. Do not work around it.");
+             "that root is denied by the user's policy; only the user can change that, using an explicit CLI policy decision. Do not work around it.");
         goto done;
     }
     if (project_directory(&cwd, error) != 0)

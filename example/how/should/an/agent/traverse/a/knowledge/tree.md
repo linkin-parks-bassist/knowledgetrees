@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:04:11+11:00"
+revised_at: "2026-12-26T06:07:11+00:00"
 name: "knowledgetrees-lookup"
 description: "Use for new questions and failed probes: query kt first, read checked answers, determine whether missed leaves exist, and reconcile the frontier before continuing."
 ---
@@ -30,8 +30,8 @@ architecture answer; smallness and source visibility are not exemptions.
    An exact leaf hit returns the full leaf, not a ranked excerpt. `how to _`
    lists the prefix branch. Matching is lexical/content-based, not a semantic model;
    scores and widening thresholds are heuristics, not evidence of correctness.
-   Empty or weak-only keyword results exit 1 while showing suggestions. The default
-   minimum is 60% coverage of non-grammatical query terms (`--min-coverage` tunes it).
+   Empty or weak-only keyword results exit 1 while showing suggestions. Use distinctive terms. The default
+   limit is three results and the minimum is 80% coverage of non-grammatical query terms (`--min-coverage` tunes it).
    Exit 0 means retrieval met a heuristic, not semantic adequacy or verification.
 2. Read likely matches with `knowledgetrees.read local:PATH` or `knowledgetrees.read global:PATH` (shell: `kt open`).
    Prefer project answers for project questions and global answers for host tooling.

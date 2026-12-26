@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import pty
 import subprocess
 import tempfile
 from unittest.mock import patch
@@ -11,20 +10,6 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parents[1]
 CLI = REPO / "tools/kt"
 
-
-def run_tty(arguments, response="", cwd=None, expected=0):
-    """Run an interactive command with a pseudo-terminal on stdin."""
-    master, slave = pty.openpty()
-    try:
-        line = response if response.endswith("\n") else response + "\n"
-        os.write(master, line.encode())
-        result = subprocess.run([str(CLI), *arguments], cwd=cwd, stdin=slave,
-                                capture_output=True, text=True)
-    finally:
-        os.close(slave)
-        os.close(master)
-    assert result.returncode == expected, (arguments, result.stdout, result.stderr)
-    return result
 
 with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
     base = Path(temporary)
@@ -65,12 +50,11 @@ with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
             run("permissions", "--dangerously-skip-permissions", expected=3)
             run("--dangerously-skip-permissions", expected=3)
             assert registry.read_bytes() == before
-            for response, expected in (("", 1), ("n", 1), ("y", 0)):
-                result = run_tty(("permissions", "--dangerously-skip-permissions"),
-                                 response=response, cwd=project, expected=expected)
-                assert result.stdout.count("Save permission setting? [y/N] ") == 1
-                if expected:
-                    assert registry.read_bytes() == before
+            combined = subprocess.run(
+                [str(CLI), "--dangerously-skip-permissions", "--confirm", "find", "answerneedle", "--json"],
+                cwd=project, capture_output=True, text=True, check=True, timeout=5)
+            assert "[y/N]" not in combined.stderr
+            assert json.loads(combined.stdout)["truncated"] is True
             assert json.loads(registry.read_text())["dangerously_skip_permissions"] is True
             assert "true" in run("permissions")
             listing = run("roots")
@@ -82,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
             assert "answerneedle" in run("open", f"{shared}:where/is/answer.md")
             assert "answerneedle" in run("open", f"{colon_root}:where/is/answer.md")
             assert run("open", "local:where/is/answer.md") == run("open", "project:where/is/answer.md")
-            matches = run("find", "answerneedle")
+            matches = run("find", "answerneedle", "--limit", "4")
             assert f"{shared}:where/is/answer.md" in matches
             assert f"{colon_root}:where/is/answer.md" in matches
             for pretty in ((), ("--pretty",)):
@@ -117,8 +101,8 @@ with tempfile.TemporaryDirectory(prefix="kt-bypass-") as temporary:
             run("add", "what is local", "captured", "--local")
             assert 'revised_at:' in (local / "what/is/local.md").read_text()
             # Restoring checks keeps force-private and existing root policies intact.
-            result = run_tty(("permissions", "--reset"), response="yes", cwd=project)
-            assert "Save permission setting? [y/N] " in result.stdout
+            run("permissions", "--reset", expected=3)
+            assert "[y/N]" not in run("permissions", "--reset", "--confirm")
             run("open", "global:where/is/answer.md", expected=3)
             assert run("grants", str(private)).strip() == "force-private"
             cfg = json.loads(registry.read_text())

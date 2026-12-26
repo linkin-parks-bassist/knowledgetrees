@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import pty
 import shutil
 import subprocess
 import tempfile
@@ -55,21 +54,12 @@ def main():
             assert result.returncode == expected, (arguments, result.returncode, result.stdout, result.stderr)
             return result
 
-        def access_tty(*arguments, cwd=project, response="y", expected=0):
-            """Run an interactive access command through a pseudo-terminal."""
-            master, slave = pty.openpty()
-            try:
-                os.write(master, (response if response.endswith("\n") else response + "\n").encode())
-                result = subprocess.run([str(KT), *arguments], cwd=cwd, env=env, stdin=slave,
-                                        capture_output=True, text=True)
-            finally:
-                os.close(slave)
-                os.close(master)
-            assert result.returncode == expected, (arguments, result.returncode, result.stdout, result.stderr)
+        def confirmed_access(*arguments, cwd=project, expected=0):
+            result = kt(*arguments, "--confirm", cwd=cwd, expected=expected)
             return result.stdout + result.stderr
 
         def revoke(name, scope="project", cwd=project, expected=0):
-            return access_tty("access", str(trees[name]), "revoke", "--scope", scope,
+            return confirmed_access("access", str(trees[name]), "revoke", "--scope", scope,
                               cwd=cwd, expected=expected)
 
         def policy(name, cwd=project):
@@ -111,7 +101,7 @@ def main():
         assert "project grant including subdirectories" in inherited and f"granted for {project}" in inherited
         assert kt("grants", str(trees["vault"]), cwd=base).stdout.split("\t")[1] == "ask", "a grant does not leak outside the project"
 
-        # ---- revocation: the CLI needs a terminal for confirmation
+        # ---- revocation: the CLI requires explicit confirmation
         kt("access", str(trees["vault"]), "revoke", expected=3)
         # exact-directory grant is removed
         write_config({str(project): {str(trees["vault"]): "allow"}})
@@ -171,7 +161,7 @@ def main():
         # refusals
         refusal = revoke("hidden", expected=2)
         assert "unavailable" in refusal and config()["roots"]["hidden"]["access"] == "force-private"
-        refusal = access_tty("access", str(project / ".knowledge"), "revoke", expected=2)
+        refusal = confirmed_access("access", str(project / ".knowledge"), "revoke", expected=2)
         assert "local tree" in refusal
         bypass = config()
         bypass["dangerously_skip_permissions"] = True

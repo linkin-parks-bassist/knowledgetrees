@@ -3,26 +3,11 @@
 import json
 import os
 from pathlib import Path
-import pty
 import subprocess
 import tempfile
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools/kt"
-
-
-def run_tty(arguments, cwd, response="y", expected=0):
-    """Run an interactive command with a pseudo-terminal on stdin."""
-    master, slave = pty.openpty()
-    try:
-        os.write(master, (response if response.endswith("\n") else response + "\n").encode())
-        result = subprocess.run([str(SCRIPT), *arguments], cwd=cwd, stdin=slave,
-                                capture_output=True, text=True)
-    finally:
-        os.close(slave)
-        os.close(master)
-    assert result.returncode == expected, (arguments, result.stdout, result.stderr)
-    return result
 
 
 def check_owner_matching(base):
@@ -114,13 +99,11 @@ def main():
                     assert result.returncode == expected, (arguments, result.stdout, result.stderr)
                     return result.stdout + result.stderr
 
-                def decision(root, value, scope="project", response="yes", subdirectories=False, expected=0):
+                def decision(root, value, scope="project", subdirectories=False):
                     arguments = ["access", str(root), value, "--scope", scope]
                     if subdirectories:
                         arguments.append("--subdirectories")
-                    result = run_tty(arguments, cwd=project, response=response, expected=expected)
-                    assert result.stdout.count(f"Save {value!r} decision? [y/N] ") == 1
-                    return result.returncode
+                    assert "[y/N]" not in run(*arguments, "--confirm")
 
                 assert "Public local answer" in run("what is local")
                 assert "confidential payload" not in run("find", "secretneedle", expected=1)
@@ -134,13 +117,8 @@ def main():
                 run("access", "global", "allow", expected=3)
                 assert (config.read_bytes() if config.exists() else None) == before
                 # Persistent project grant survives new processes and narrows to descendants.
-                for response in ("", "n", "N", "no", "es"):
-                    assert decision("global", "allow", response=response, expected=1) == 1
-                    assert (config.read_bytes() if config.exists() else None) == before
-                    run("open", "global:where/is/private.md", expected=3)
-                assert decision("global", "allow", response="y") == 0
+                decision("global", "allow")
                 assert "confidential payload" in run("open", "global:where/is/private.md")
-                assert decision("global", "allow", response=" Y ") == 0
                 assert "confidential payload" not in run("find", "secretneedle", cwd=other, expected=1)
                 nested = project / "src"
                 nested.mkdir()

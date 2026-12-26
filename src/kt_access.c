@@ -2913,7 +2913,7 @@ static int require_failure(const char *root, kt_access_t policy,
         }
         result = set_errorf(
             error,
-            "kt: root %s requires approval; ask the user with the knowledgetrees.access_request tool if you have it, otherwise have them run in their terminal: kt access %s allow --scope project",
+            "kt: root %s requires approval; ask the user with the knowledgetrees.access_request tool if you have it, otherwise have them run: kt access %s allow --scope project --confirm",
             python_repr(name), quoted);
         free(quoted);
     }
@@ -3557,19 +3557,19 @@ int kt_apply_revocation(kt_access_config_t *config, const char *root,
     if (decision.source != NULL &&
         strcmp(decision.source, "permissions bypass") == 0) {
         set_error(error,
-                  "the permissions bypass is on; only `kt permissions --reset` in the user's terminal turns it off");
+                  "the permissions bypass is on; only `kt permissions --reset --confirm` turns it off");
         goto done;
     }
     if (decision.source != NULL &&
         strcmp(decision.source, "session grant") == 0) {
         set_error(error,
-                  "this is a session grant; it expires on its own, or reset it with the same session id: kt access ROOT reset --scope session");
+                  "this is a session grant; it expires on its own, or reset it with the same session id: kt access ROOT reset --scope session --confirm");
         goto done;
     }
     if (decision.source != NULL &&
         strncmp(decision.source, "actor grant (", 13) == 0) {
         set_error(error,
-                  "this is actor authority; reset it with kt actor NAME reset in the user's terminal");
+                  "this is actor authority; reset it with kt actor NAME reset --confirm");
         goto done;
     }
     if (matching_root_names(config, root_resolved, &matching) != 0) {

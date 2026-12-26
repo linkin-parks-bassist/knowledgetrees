@@ -203,19 +203,21 @@ def main():
         kt("audit", "--local", "--global", expected=2)
         assert audit_before == {p: p.read_bytes() for p in (project / ".knowledge").rglob("*.md")}, "audit is read-only"
 
-        # A confirmed decision persists; without a terminal the CLI grants nothing.
+        # A confirmed decision persists; without --confirm the CLI grants nothing.
         kt("access", str(private), "allow", "--scope", "project", expected=3)
         assert kt("grants", str(private)).split("\t")[1] == "ask"
         master, slave = pty.openpty()
         try:
-            os.write(master, b"y\n")
-            granted = subprocess.run([str(KT), "access", str(private), "allow", "--scope", "project"],
-                                     cwd=project, env=env, stdin=slave, capture_output=True, text=True)
+            # A terminal with no input must never block, even for policy changes.
+            for args in (("access", str(private), "allow"), ("actor", "fixture", "allow"),
+                         ("permissions", "--reset"), ("access", str(private), "allow", "--confirm")):
+                result = subprocess.run([str(KT), *args], cwd=project, env=env, stdin=slave,
+                                        capture_output=True, text=True, timeout=5)
+                assert result.returncode == (0 if "--confirm" in args else 3), result
+                assert "[y/N]" not in result.stdout and "\x1b" not in result.stdout
         finally:
             os.close(slave)
             os.close(master)
-        assert granted.returncode == 0, (granted.stdout, granted.stderr)
-        assert granted.stdout.count("Save 'allow' decision? [y/N] ") == 1
         assert kt("grants", str(private)).split("\t")[1] == "allow"
         assert "SECRETWORD lives here." in kt("grep", "SECRETWORD"), "an approved root becomes searchable"
         assert "no_matches" in kt("grep", "SECRETWORD", cwd=base, expected=1), "the grant is scoped to the project directory"

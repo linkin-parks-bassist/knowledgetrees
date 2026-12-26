@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-24T10:03:42+00:00"
+revised_at: "2026-12-26T06:06:20+00:00"
 ---
 
 Knowledge-root access is enforced by the CLI semantic spine and inherited by MCP and hooks. Discovery uses only the exact current-directory tree, the global root, and explicitly registered roots; parent trees are not lookup roots. The presentation-only `kt info` ancestor walk may show accessible orientations without granting discovery access.
@@ -18,11 +18,11 @@ Grants may be:
 - identity-scoped (`KT_ACTOR`), either as an identity default or per-root policy;
 - root-wide.
 
-Choose the least sufficient scope. Session grants expire after seven days. Project/session grants cannot override root policy denial or privacy. Blocked access exits 3 and is not a lookup miss.
+CLI changes to access, actor and permissions policy require explicit user authorization and `--confirm`. Without the flag they fail without prompting. Choose the least sufficient scope. Session grants expire after seven days. Project/session grants cannot override root policy denial or privacy. Blocked access exits 3 and is not a lookup miss.
 
 ## Actor authority
 
-A trusted launcher supplies `KT_ACTOR=identity-name`. Authorize an identity default with `kt actor NAME allow|allow-on-demand|ask|deny|reset`, or scope a grant to a specific root with `--root ROOT`; inspect with `kt actor NAME`. The private registry stores `actors` as either a default string or `{"default": ..., "roots": {"/abs/path": "allow"|"allow-on-demand"|"ask"|"deny"}}`. Deepest matching per-root actor policy wins over actor default, project, and session grants; root `deny` and `force-private` remain stronger. Unconfigured identities and MCP client names grant nothing. Launcher identity is trusted, not a Unix sandbox.
+A trusted launcher supplies `KT_ACTOR=identity-name`. Authorize an identity default with `kt actor NAME allow|allow-on-demand|ask|deny|reset --confirm`, or scope a grant to a specific root with `--root ROOT`; inspect with `kt actor NAME`. The private registry stores `actors` as either a default string or `{"default": ..., "roots": {"/abs/path": "allow"|"allow-on-demand"|"ask"|"deny"}}`. Deepest matching per-root actor policy wins over actor default, project, and session grants; root `deny` and `force-private` remain stronger. Unconfigured identities and MCP client names grant nothing. Launcher identity is trusted, not a Unix sandbox.
 
 ## MCP flow
 
@@ -32,4 +32,4 @@ Identity-owned access requires launcher actor policy. None of the MCP approval s
 
 ## Persistent bypass and safety
 
-`kt --dangerously-skip-permissions` (reset with `kt permissions --reset`) is terminal-only, ignores ordinary ask/deny restrictions, and never overrides `force-private`. Registry updates are atomic and private; stale grants are pruned. Policies govern kt-mediated access, not arbitrary filesystem reads.
+`kt --dangerously-skip-permissions --confirm` (reset with `kt permissions --reset --confirm`) is CLI-only, ignores ordinary ask/deny restrictions, and never overrides `force-private`. Registry updates are atomic and private; stale grants are pruned. Policies govern kt-mediated access, not arbitrary filesystem reads.

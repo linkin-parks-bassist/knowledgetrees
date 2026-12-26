@@ -540,11 +540,18 @@ def main():
         for path in leaves:
             path.write_text("RankPagingMarker\n")
         args = {"terms": "RankPagingMarker", "scope": "local", "limit": 100}
+        for name, query in (("find", {"terms": "RankPagingMarker"}),
+                            ("lookup", {"question": "RankPagingMarker"}),
+                            ("lookup", {"question": "where is RankPagingMarker"})):
+            page = rpc("tools/call", {"name": name, "arguments": query})["result"]["structuredContent"]
+            assert page["found"] >= page["adequate"] == 101 and page["truncated"] is True, page
+            assert page["printed"] == len(page["results"]) == 3
         addresses = []
         for offset, count in [(0, 100), (100, 1), (101, 0)]:
             result = rpc("tools/call", {"name": "find", "arguments": {**args, "offset": offset}})["result"]
             page = result["structuredContent"]
             assert (page["offset"], page["found"], page["printed"]) == (offset, 101, count)
+            assert page["truncated"] == (offset == 0)
             assert ("next offset: 100" in result["content"][0]["text"]) == (offset == 0)
             addresses.extend(item["address"] for item in page["results"])
         assert addresses == ["local:" + path.name for path in leaves]

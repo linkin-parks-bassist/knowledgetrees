@@ -87,9 +87,12 @@ typedef struct {
 int kt_cmd_dict(const kt_query_options_t *options, const kt_strvec *roots,
                 kt_strbuf *out, char **error);
 
+#define KT_SEARCH_LIMIT 3
+#define KT_SEARCH_COVERAGE 0.8
+
 typedef struct {
     int offset;             /* input: ranked rows to skip */
-    size_t found, printed;  /* output: total and page size */
+    size_t found, printed, adequate;  /* output: total and page size */
 } kt_find_page;
 
 /*
@@ -97,7 +100,7 @@ typedef struct {
  * (joined and tokenized exactly like the reference).  branch_label is used
  * only in the summary line by question walking.  browse lists every leaf in
  * the selected branches without requiring a match.  json emits
- * {summary, offset, found, printed, results:[{address, coverage, weak, status, excerpt}]}.
+ * {summary, offset, found, printed, adequate, truncated, results:[{address, coverage, weak, status, excerpt}]}.
  */
 int kt_cmd_find(const kt_query_options_t *options, int local, int global,
                 const char *root_value, const kt_strvec *terms,
@@ -123,7 +126,8 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
  * exact-match notice and revision line, matching the reference.
  */
 int kt_cmd_lookup(const kt_query_options_t *options, const kt_strvec *question,
-                  int limit, double min_coverage, kt_strbuf *out,
+                  int limit, double min_coverage, kt_find_page *page,
+                  kt_strbuf *out,
                   kt_strbuf *err, char **error);
 
 /*

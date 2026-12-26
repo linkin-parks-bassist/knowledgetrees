@@ -369,7 +369,7 @@ static char *shorten_body(const char *text, size_t width)
 static void print_main_help(void)
 {
     fputs(
-        "usage: kt [-h] [--pretty] [--lean] [--dangerously-skip-permissions]\n"
+        "usage: kt [-h] [--pretty] [--lean] [--dangerously-skip-permissions --confirm]\n"
         "          {info,init,find,open,dict,rewrite,renew,rm,mv,combine,add,grep,status,audit,roots,register,access,grants,actor,permissions,prove,undo,help}\n"
         "          ...\n"
         "\n"
@@ -404,10 +404,10 @@ static void print_main_help(void)
         "\n"
         "options:\n"
         "  -h, --help            show this help message and exit\n"
-        "  --pretty              human-oriented layout and terminal colors (default: compact plain text)\n"
+        "  --pretty              expanded plain-text layout (default: compact plain text)\n"
         "  --lean                show leaf bodies without metadata; a notice leads only non-green leaves\n"
         "  --dangerously-skip-permissions\n"
-        "                        persistently bypass ask/deny after user confirmation; force-private remains enforced\n"
+        "                        persistently bypass ask/deny with explicit --confirm; force-private remains enforced\n"
         "\n"
         "Questions: kt where is vivado; kt how to _ (list a branch). Interface guide:\n"
         "kt open global:how/to/use/kt.md. --root is command-specific, not a global option.\n",
@@ -443,8 +443,8 @@ static const command_help COMMAND_HELP[] = {
       "  --local, --global     rank only the local or global tree\n"
       "  --root ROOT           rank one accessible tree by label or absolute path\n"
       "  --offset N            skip N ranked results before limiting (default 0)\n"
-      "  --limit LIMIT         maximum results to print (default 10)\n"
-      "  --min-coverage N      minimum keyword coverage (default 0.6)\n"
+      "  --limit LIMIT         maximum results to print (default 3)\n"
+      "  --min-coverage N      minimum keyword coverage (default 0.8)\n"
       "  --json                emit summary, offset, found, printed and results\n"
       "  --browse              list every leaf in the selected branches\n"
       "  --branch LABEL        label used in the summary line\n" },
@@ -579,9 +579,10 @@ static const command_help COMMAND_HELP[] = {
       "  path                  existing knowledge-root directory\n"
       "  --json                emit name, path, policy and created status\n" },
     { "access",
-      "usage: kt access [-h] [--scope {session,project,all}] [--subdirectories]\n"
+      "usage: kt access [-h] [--confirm] [--scope {session,project,all}] [--subdirectories]\n"
       "                 root [{allow,deny,ask,force-private,reset,revoke}]",
       "inspect, approve, deny, or revoke root access",
+      "  --confirm             required for a user-authorized policy change\n"
       "  root                  root label or absolute root path\n"
       "  decision              revoke narrows access already granted\n"
       "  --scope SCOPE         session, project (this directory), or all\n"
@@ -592,15 +593,17 @@ static const command_help COMMAND_HELP[] = {
       "  root                  optional root label or absolute path\n"
       "  --json                emit machine-readable output\n" },
     { "actor",
-      "usage: kt actor [-h] [--root ROOT]\n"
+      "usage: kt actor [-h] [--confirm] [--root ROOT]\n"
       "                name [{allow,allow-on-demand,ask,deny,reset}]",
       "inspect or authorize a named actor across working directories or specific roots",
+      "  --confirm             required for a user-authorized policy change\n"
       "  name                  trusted launcher identity supplied through KT_ACTOR\n"
       "  decision              authorize, deny, or reset the identity\n"
       "  --root ROOT           scope this identity grant to a specific registered root\n" },
     { "permissions",
-      "usage: kt permissions [-h] [--dangerously-skip-permissions | --reset]",
+      "usage: kt permissions [-h] [--confirm] [--dangerously-skip-permissions | --reset]",
       "inspect or persist user permission bypass",
+      "  --confirm             required for a user-authorized policy change\n"
       "  --dangerously-skip-permissions\n"
       "                        persistently bypass ask/deny (force-private remains enforced)\n"
       "  --reset               restore normal kt access policy checks\n" },
@@ -662,11 +665,11 @@ static int cmd_find(int argc, char **argv, int start)
     const char *branch = NULL;
     const char *root = NULL;
     int local = 0, global = 0;
-    int limit = 10;
+    int limit = KT_SEARCH_LIMIT;
     kt_find_page page = {0};
     int json = 0;
     int browse = 0;
-    double minimum = 0.6;
+    double minimum = KT_SEARCH_COVERAGE;
     int status;
     int index;
 
@@ -1207,8 +1210,8 @@ static int cmd_lookup(int argc, char **argv, int start)
     kt_strbuf out = KT_STRBUF_INIT;
     kt_strbuf err = KT_STRBUF_INIT;
     char *error = NULL;
-    int limit = 10;
-    double minimum = 0.6;
+    int limit = KT_SEARCH_LIMIT;
+    double minimum = KT_SEARCH_COVERAGE;
     int status;
     int index;
 
@@ -1256,7 +1259,7 @@ static int cmd_lookup(int argc, char **argv, int start)
             goto out_of_memory;
     }
     query_options_init(&options);
-    status = kt_cmd_lookup(&options, &question, limit, minimum, &out, &err,
+    status = kt_cmd_lookup(&options, &question, limit, minimum, NULL, &out, &err,
                            &error);
     flush_buffer(stdout, &out);
     flush_buffer(stderr, &err);
@@ -2456,7 +2459,7 @@ static int cmd_grants(int argc, char **argv, int start)
             if (kt_path_definitely_missing(root))
                 (void)kt_strbuf_append(
                     &detail,
-                    "; TREE MISSING (kt access ROOT revoke --scope all "
+                    "; TREE MISSING (kt access ROOT revoke --scope all --confirm "
                     "removes its registration)");
             if (json && array != NULL) {
                 kt_json_t *item = kt_json_object();
@@ -2503,21 +2506,6 @@ static int cmd_grants(int argc, char **argv, int start)
     return 0;
 }
 
-static int confirm_prompt(const char *prompt)
-{
-    char line[256];
-
-    fputs(prompt, stdout);
-    fflush(stdout);
-    if (fgets(line, sizeof(line), stdin) == NULL)
-        return 0;
-    {
-        char *trimmed = kt_str_trim(line);
-        return strcasecmp(trimmed, "y") == 0 ||
-               strcasecmp(trimmed, "yes") == 0;
-    }
-}
-
 static int valid_decision_name(const char *decision)
 {
     static const char *const values[] = {
@@ -2544,12 +2532,17 @@ static int cmd_access(int argc, char **argv, int start)
     const char *scope = "project";
     char *session = NULL;
     int subdirectories = 0;
+    int confirmed = 0;
     int index;
     kt_access_t current = KT_ACCESS_ASK;
 
     if (contains_help(argc, argv, start))
         return print_command_help("access");
     for (index = start; index < argc; index++) {
+        if (strcmp(argv[index], "--confirm") == 0) {
+            confirmed = 1;
+            continue;
+        }
         const char *argument = argv[index];
         const char *value = NULL;
         int matched;
@@ -2668,7 +2661,7 @@ static int cmd_access(int argc, char **argv, int start)
             "CODEX_THREAD_ID/OPENCODE_SESSION_ID); use the same identifier "
             "in the agent environment");
     }
-    if (!isatty(STDIN_FILENO)) {
+    if (!confirmed) {
         free(session);
         kt_roots_free(&available);
         kt_access_config_free(&config);
@@ -2676,8 +2669,7 @@ static int cmd_access(int argc, char **argv, int start)
         free(label_value);
         free(cwd);
         return fail_access_text(
-            "kt: access decisions require confirmation in your own "
-            "interactive terminal; no grant was saved");
+            "kt: access changes require --confirm; no grant was saved");
     }
     if (subdirectories && strcmp(scope, "project") != 0) {
         free(session);
@@ -2701,21 +2693,6 @@ static int cmd_access(int argc, char **argv, int start)
     fputs("Retrieved knowledge may be sent to the agent's configured model "
           "provider. This policy controls kt, not direct filesystem reads.\n",
           stdout);
-    {
-        char prompt[128];
-        snprintf(prompt, sizeof(prompt), "Save '%s' decision? [y/N] ",
-                 decision_arg);
-        if (!confirm_prompt(prompt)) {
-            fputs("No access decision saved.\n", stdout);
-            free(session);
-            kt_roots_free(&available);
-            kt_access_config_free(&config);
-            free(root);
-            free(label_value);
-            free(cwd);
-            return 1;
-        }
-    }
     if (strcmp(decision_arg, "revoke") == 0) {
         char *effect = NULL;
         int result = kt_apply_revocation(&config, root, label_value, &available,
@@ -2800,11 +2777,16 @@ static int cmd_actor(int argc, char **argv, int start)
     const char *name = NULL;
     const char *decision = NULL;
     const char *root_arg = NULL;
+    int confirmed = 0;
     int index;
 
     if (contains_help(argc, argv, start))
         return print_command_help("actor");
     for (index = start; index < argc; index++) {
+        if (strcmp(argv[index], "--confirm") == 0) {
+            confirmed = 1;
+            continue;
+        }
         const char *argument = argv[index];
         const char *value = NULL;
         int matched;
@@ -2884,11 +2866,10 @@ static int cmd_actor(int argc, char **argv, int start)
         kt_access_config_free(&config);
         return 0;
     }
-    if (!isatty(STDIN_FILENO)) {
+    if (!confirmed) {
         kt_access_config_free(&config);
         return fail_access_text(
-            "actor access changes require explicit user authorization in a "
-            "terminal");
+            "actor access changes require --confirm");
     }
     if (root_arg != NULL) {
         char *resolved = NULL;
@@ -2911,15 +2892,6 @@ static int cmd_actor(int argc, char **argv, int start)
                "enforced.\n",
                name, decision);
     }
-    {
-        char prompt[160];
-        snprintf(prompt, sizeof(prompt), "Save '%s' actor decision? [y/N] ",
-                 decision);
-        if (!confirm_prompt(prompt)) {
-            kt_access_config_free(&config);
-            return 1;
-        }
-    }
     if (kt_actor_apply(&config, name, decision, root_arg, &error) != 0) {
         kt_access_config_free(&config);
         return fail_error_owned(error, 2);
@@ -2934,11 +2906,16 @@ static int cmd_permissions(int argc, char **argv, int start)
     char *error = NULL;
     int skip = 0;
     int reset = 0;
+    int confirmed = 0;
     int index;
 
     if (contains_help(argc, argv, start))
         return print_command_help("permissions");
     for (index = start; index < argc; index++) {
+        if (strcmp(argv[index], "--confirm") == 0) {
+            confirmed = 1;
+            continue;
+        }
         if (strcmp(argv[index], "--dangerously-skip-permissions") == 0) {
             skip = 1;
             continue;
@@ -2961,23 +2938,18 @@ static int cmd_permissions(int argc, char **argv, int start)
         kt_access_config_free(&config);
         return 0;
     }
-    if (!isatty(STDIN_FILENO)) {
+    if (!confirmed) {
         kt_access_config_free(&config);
         return fail_access_text(
-            "kt: permission settings require confirmation in your own "
-            "interactive terminal; no setting was saved");
+            "kt: permission changes require --confirm; no setting was saved");
     }
+    /* The global form may precede a command emitting JSON on stdout. */
     if (skip) {
         fputs("Permanently bypass kt ask/deny policies; force-private "
               "remains enforced.\n",
-              stdout);
+              stderr);
     } else {
-        fputs("Restore normal kt access policy checks.\n", stdout);
-    }
-    if (!confirm_prompt("Save permission setting? [y/N] ")) {
-        fputs("No permission setting saved.\n", stdout);
-        kt_access_config_free(&config);
-        return 1;
+        fputs("Restore normal kt access policy checks.\n", stderr);
     }
     if (kt_access_config_set_bypass(&config, skip ? true : false, &error) !=
         0) {
@@ -3341,7 +3313,8 @@ static int dispatch(int argc, char **argv)
                     if (kt_strvec_push(&terms, argv[index]) != 0)
                         break;
                 query_options_init(&options);
-                status = kt_cmd_find(&options, 0, 0, NULL, &terms, 10, NULL, 0.6,
+                status = kt_cmd_find(&options, 0, 0, NULL, &terms, KT_SEARCH_LIMIT,
+                                     NULL, KT_SEARCH_COVERAGE,
                                      NULL, 0, 0, &out, &error);
                 flush_buffer(stdout, &out);
                 report_query_error(status, error);
@@ -3374,6 +3347,7 @@ int kt_cli_main(int argc, char **argv)
     int boundary;
     int index;
     int skip_permissions = 0;
+    int confirm_bypass = 0;
     char *command = NULL;
     int result;
 
@@ -3411,12 +3385,17 @@ int kt_cli_main(int argc, char **argv)
                     /* `kt permissions --dangerously-skip-permissions` is the
                      * subcommand's own flag; only the global form (before the
                      * command) is consumed here. */
-                    if (positional != NULL &&
-                        strcmp(positional, "permissions") == 0) {
+                    if (positional != NULL) {
                         arguments[write++] = arguments[index];
                         continue;
                     }
                     skip_permissions = 1;
+                    /* Do not consume another command's policy confirmation. */
+                    if (index + 1 < boundary &&
+                        strcmp(arguments[index + 1], "--confirm") == 0) {
+                        confirm_bypass = 1;
+                        index++;
+                    }
                     continue;
                 }
                 if (argument[0] != '-' && positional == NULL)
@@ -3444,8 +3423,8 @@ int kt_cli_main(int argc, char **argv)
         char *permission_args[3];
         permission_args[0] = (char *)KT_MAIN_PROG;
         permission_args[1] = (char *)"--dangerously-skip-permissions";
-        permission_args[2] = NULL;
-        result = cmd_permissions(2, permission_args, 1);
+        permission_args[2] = (char *)"--confirm";
+        result = cmd_permissions(2 + confirm_bypass, permission_args, 1);
         if (result != 0) {
             free(arguments);
             return result;

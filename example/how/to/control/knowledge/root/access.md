@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-24T10:04:22+00:00"
+revised_at: "2026-12-26T06:07:11+00:00"
 ---
 
 Root discovery uses only the exact current-directory tree, the known global
@@ -32,57 +32,56 @@ allowed unless denied. Wider roots default to ask. Ordinary ask/deny roots may
 appear in roots output with their canonical identity, but their leaves, snippets,
 and rankings remain inaccessible. A force-private root is completely omitted.
 
-Run access decisions in an interactive terminal:
+Run only user-authorized decisions. The non-interactive CLI requires `--confirm` for access, actor and permissions changes:
 
 ```sh
-kt access global allow --scope project
-kt access global allow --scope all
-kt access /path/to/root force-private
+kt access global allow --scope project --confirm
+kt access global allow --scope all --confirm
+kt access /path/to/root force-private --confirm
 ```
 
-Answer y or yes (case-insensitive) at [y/N]; Enter or other answers decline.
+Omitting the flag leaves the decision unsaved and exits 3.
 Project grants cover the exact cwd, with --subdirectories as explicit opt-in.
 Session grants require a shared KT_SESSION_ID, CODEX_THREAD_ID, or
 OPENCODE_SESSION_ID and expire after seven days. Root deny overrides grants
 unless bypass is enabled. ask, deny, and reset replace or revoke decisions at
 --scope project, --scope session, or --scope all. Force-private is always a
-root-wide policy; revoke it with `kt access ROOT reset --scope all` or replace it
+root-wide policy; revoke it with `kt access ROOT reset --scope all --confirm` or replace it
 with a different root-wide policy. Project/session grants cannot revoke privacy.
 Only the user may authorize access. A direct, unambiguous instruction to see,
 read, or access a named root, including “grant yourself access,” is explicit
 authorization once kt resolves that registered label or path. Use actor policy for identity-owned access; MCP scopes cannot substitute. For ordinary grants choose the least sufficient authorized scope. Ask only when the root
-or intended scope is genuinely ambiguous. Inspect the displayed resolved root and
-scope before answering, and never substitute the persistent global bypass.
+or intended scope is genuinely ambiguous. Check the resolved root and
+scope before invoking the command, and never substitute the persistent global bypass.
 
-Seeing and revoking grants: `kt grants [ROOT]` lists each root's effective access and its source (local tree, project grant and where it was made, allowed everywhere, session grant, permissions bypass, denied, or none) and marks roots whose tree is gone. `kt access ROOT revoke [--scope project|all]` narrows access already granted: project scope makes the root require approval again for this directory (overriding an everywhere-allow for this project only), and `all` does so everywhere and drops every project grant for it, or removes the registration of a missing root. Like other changes it needs interactive confirmation, either from the user or from an agent carrying out explicit authorization for that exact change. The local tree, a permissions bypass, and session grants cannot be revoked this way.
+Seeing and revoking grants: `kt grants [ROOT]` lists each root's effective access and its source (local tree, project grant and where it was made, allowed everywhere, session grant, permissions bypass, denied, or none) and marks roots whose tree is gone. `kt access ROOT revoke [--scope project|all] --confirm` narrows access already granted: project scope makes the root require approval again for this directory (overriding an everywhere-allow for this project only), and `all` does so everywhere and drops every project grant for it, or removes the registration of a missing root. Like other changes it requires `--confirm`, either from the user or from an agent carrying out explicit authorization for that exact change. The local tree, a permissions bypass, and session grants cannot be revoked this way.
 
 Stale approvals: grants are keyed by path, so on every run `kt` drops project grants whose project directory or root no longer exists, registered roots allowed everywhere whose tree is gone, and auto-named `root-<hash>` ask registrations whose tree is gone, printing a one-line notice on stderr; a tree recreated at that path then needs a fresh approval. Deny and force-private entries and user-named ask registrations are kept because they protect or name a tree that may only be unmounted. A tree deleted and recreated between two `kt` runs is not detected.
 
-Asking through the harness: an agent calls `knowledgetrees.access_request(root, reason, preferred_scope)` with the least scope that satisfies the task. The user still chooses. When the harness supplies `KT_SESSION_ID`, `CODEX_THREAD_ID`, or `OPENCODE_SESSION_ID`, temporary session access is offered alongside project, project-with-subdirectories, and everywhere. Only an accepted response saves a grant. Decline, cancellation, invalid replies, client errors, and clients without elicitation change nothing and return a structured one-time pending request. If the conversation already contains a direct, unambiguous instruction to access the resolved root, that instruction supplies the explicit authorization needed for `knowledgetrees.access_confirm`; choose the least sufficient scope unless the user requested a broader one. Otherwise ask for the exact root and scope. `knowledgetrees.access_status` returns readable text plus structured root/source data. `knowledgetrees.access_revoke` removes session access directly, narrows this project directly, and asks before wider changes; failed confirmation returns a matching structured continuation. Direct policy administration and the persistent permissions bypass remain terminal-only.
+Asking through the harness: an agent calls `knowledgetrees.access_request(root, reason, preferred_scope)` with the least scope that satisfies the task. The user still chooses. When the harness supplies `KT_SESSION_ID`, `CODEX_THREAD_ID`, or `OPENCODE_SESSION_ID`, temporary session access is offered alongside project, project-with-subdirectories, and everywhere. Only an accepted response saves a grant. Decline, cancellation, invalid replies, client errors, and clients without elicitation change nothing and return a structured one-time pending request. If the conversation already contains a direct, unambiguous instruction to access the resolved root, that instruction supplies the explicit authorization needed for `knowledgetrees.access_confirm`; choose the least sufficient scope unless the user requested a broader one. Otherwise ask for the exact root and scope. `knowledgetrees.access_status` returns readable text plus structured root/source data. `knowledgetrees.access_revoke` removes session access directly, narrows this project directly, and asks before wider changes; failed confirmation returns a matching structured continuation. Direct policy administration and the persistent permissions bypass remain CLI-only.
 
 ## Actor authority
 
-A trusted launcher supplies `KT_ACTOR=bot-name`. Set its default with `kt actor bot-name allow|allow-on-demand|ask|deny|reset`, or append `--root ROOT` for a per-root policy. Inspect with `kt actor bot-name`. The private registry accepts an actor default string or an object with `default` and `roots` policies. Deepest matching per-root policy wins over actor default, project, and session grants. Root deny and force-private remain stronger. Unconfigured identities and MCP client names grant nothing. Project revocation cannot remove actor authority; launcher identity is trusted, not a Unix sandbox. Discovery remains local/global/registered.
+A trusted launcher supplies `KT_ACTOR=bot-name`. Set its default with `kt actor bot-name allow|allow-on-demand|ask|deny|reset --confirm`, or append `--root ROOT` for a per-root policy. Inspect with `kt actor bot-name`. The private registry accepts an actor default string or an object with `default` and `roots` policies. Deepest matching per-root policy wins over actor default, project, and session grants. Root deny and force-private remain stronger. Unconfigured identities and MCP client names grant nothing. Project revocation cannot remove actor authority; launcher identity is trusted, not a Unix sandbox. Discovery remains local/global/registered.
 
 ## Persistent bypass
 
-Enable once in the user's terminal:
+Only the user may enable the persistent bypass:
 
 ```sh
-kt --dangerously-skip-permissions
+kt --dangerously-skip-permissions --confirm
 # Equivalent:
-kt permissions --dangerously-skip-permissions
+kt permissions --dangerously-skip-permissions --confirm
 ```
 
-This saves dangerously_skip_permissions=true in the registry after [y/N]
-confirmation. It persists across processes and harness restarts and ignores
+This saves dangerously_skip_permissions=true in the registry. It persists across processes and harness restarts and ignores
 ordinary ask/deny policies and project/session restrictions. It neither discovers
 unregistered roots nor widens host/harness execution permissions. Disabling it
 restores the existing rules; it does not erase registrations or grants.
 
 ```sh
 kt permissions          # inspect
-kt permissions --reset  # restore ordinary policy enforcement
+kt permissions --reset --confirm  # restore ordinary policy enforcement
 ```
 
 Force-private overrides bypass and grants. Outside exact local scope, such roots

@@ -129,7 +129,7 @@ not replace the answer.
 Exact question paths return whole answers. Otherwise, `kt` consumes matching
 path words, ranks remaining keywords within that branch, and widens one parent
 at a time when matches are weak. Retrieval is lexical, not a semantic model; the
-default threshold is 60% meaningful-keyword coverage. A successful match is a
+default threshold is 80% meaningful-keyword coverage. A successful match is a
 candidate, not a correctness certificate. A miss does not establish absence.
 
 Agents use **new question → kt first**, unless adequately checked knowledge is
@@ -179,11 +179,14 @@ Ranked search shows context around a matching keyword even when it appears
 late in a long paragraph. Compact text, JSON and MCP previews use at most
 160 UTF-8 bytes. If only the path matches, the preview shows the opening text.
 
-`kt find` shows ten results by default. To see ranks 11–20, repeat the
-search with `--offset 10`, for example `kt find --local --offset 10 "release date"`.
+Use distinctive terms and scope the query first. `find` and ranked lookup show
+up to three results by default, with adequate hits before weak suggestions.
+For ranks 4–6, use `kt find --local --offset 3 "release date"`.
 Use the next offset shown to continue. `knowledgetrees.find` takes `offset`
 and up to 100 results per page. CLI JSON and MCP structured results report
-`offset`, `found` and `printed`. Continue while `offset + printed < found`.
+`offset`, `found` (including weak hits), `adequate` (across all matches), and
+`printed`. `truncated` means more rows follow. Ranked MCP lookups report the
+same counts. For `find`, continue while `offset + printed < found`.
 Keep the same terms and scope, and start over if the tree changes.
 
 `kt grep` and `knowledgetrees.grep` match the entire stored line before
@@ -380,9 +383,9 @@ skill. Restart clients to refresh discovery after an upgrade.
 ## Root privacy and access
 
 Trusted bot launchers can supply `KT_ACTOR=bot-name`. A user-authorized
-`kt actor bot-name allow` grants that actor access across working directories,
+`kt actor bot-name allow --confirm` grants that actor access across working directories,
 including newly registered roots. It grants nothing to other clients in the same
-folder. Inspect with `kt actor bot-name`; revoke with `kt actor bot-name reset`.
+folder. Inspect with `kt actor bot-name`; revoke with `kt actor bot-name reset --confirm`.
 Append `--root ROOT` to set or reset a per-root actor policy. The deepest matching
 per-root policy overrides the actor default and project/session grants. Actor
 policies support `allow`, `allow-on-demand`, `ask`, and `deny`.
@@ -430,13 +433,13 @@ access directly and asks before wider changes. Stale approvals are pruned when a
 tree disappears, so a replacement needs fresh authorization.
 
 Direct policy administration and the persistent permissions bypass remain
-terminal-only. For example:
+CLI-only. For example:
 
 ```bash
 kt register shared /path/to/shared/.knowledge
-kt access shared allow --scope project
+kt access shared allow --scope project --confirm
 kt grants
-kt access shared revoke --scope project
+kt access shared revoke --scope project --confirm
 ```
 
 Register the tree itself. Proofs run from its parent directory, regardless of
@@ -444,9 +447,10 @@ where you invoke `kt`. When a sweep selects both a project directory and its
 `.knowledge` tree, kt warns and skips the project entry. Selecting just that
 project directory for proofs reports a scope error.
 
-The terminal prompts for access changes. A user can inspect/reset bypass with
-`kt permissions` / `kt permissions --reset`, or enable it with
-`kt --dangerously-skip-permissions`. It bypasses ordinary ask/deny, preserves
+The CLI never prompts. Access, actor and permissions changes require explicit
+user authorization and `--confirm`. A user can inspect/reset bypass with
+`kt permissions` / `kt permissions --reset --confirm`, or enable it with
+`kt --dangerously-skip-permissions --confirm`. It bypasses ordinary ask/deny, preserves
 force-private, and grants no broader filesystem or harness permissions. Malformed
 configuration fails closed. See [access policy](example/how/to/control/knowledge/root/access.md).
 
@@ -504,7 +508,7 @@ before retrying. Review scope, links, orientation, plan, and proofs after change
 
 Successful CLI mutations are normally silent; check their exit status.
 `--print-revision`, dry-run previews, reads, searches, proof summaries, policy
-inspection, and required consent prompts deliberately return output. Commands
+inspection, and policy disclosures deliberately return output. Commands
 that accept `--json` emit exactly one parseable JSON document on stdout on
 success, including dry-run previews and mutation results with committed
 revisions. MCP rewrite returns its diff and committed revision. See the complete

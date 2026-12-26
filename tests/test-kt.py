@@ -173,6 +173,22 @@ def main():
 
         assert run("how", "to", "add", "knowledge", "leaves", "--pretty") == run("how", "to", "add", "knowledge", "leaves")
 
+        batch = [local / f"ranktest{i}.md" for i in range(5)]
+        for path in batch:
+            path.write_text("fennelmarker basilmarker")
+        query = ["fennelmarker", "basilmarker", "absentmarker"]
+        for command in (("find",), ("where", "is")):
+            assert "matches=3/5 adequate=0" in run(*command, *query, expected=1)
+            assert "matches=5/5 adequate=5" in run(*command, *query, "--min-coverage", "0.6", "--limit", "5")
+        for offset, count in [(0, 3), (3, 2), (9, 0)]:
+            page = json.loads(run("find", *query, "--json", "--offset", str(offset), expected=1))
+            assert page["found"] == 5 and page["adequate"] == 0
+            assert page["printed"] == len(page["results"]) == count
+            assert page["truncated"] == (offset == 0)
+            assert all(item["weak"] for item in page["results"])
+        for path in batch:
+            path.unlink()
+
         weak = run("find", "compiler", "unfindablezzz", expected=1)
         assert "adequate=0" in weak and " weak\t" in weak
         assert "compiler.md" in weak
