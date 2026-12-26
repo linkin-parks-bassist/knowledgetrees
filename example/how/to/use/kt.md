@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-25T06:03:30+00:00"
+revised_at: "2026-12-26T02:03:52+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -143,6 +143,7 @@ rationale. Other complete question prefixes can be navigated under these starter
 
 Scope `kt find` before ranking with `--local`, `--global`, or `--root ROOT` (label or absolute path). Matching ignores case;
 question-shaped paths receive higher scores than body matches. Scores measure lexical relevance, not correctness.
+Use `--limit N` (default 10) and the displayed `--offset N` to continue through ranked results or `--browse` listings. With `--json`, advance by `printed` while `offset + printed < found`. Restart from zero if the tree changes.
 A no-match result exits 1 but does not establish that knowledge is absent.
 When `kt` fails to find needed information, you MUST determine whether a leaf
 exists: retry distinctive terms/synonyms and inspect plausible paths in the applicable

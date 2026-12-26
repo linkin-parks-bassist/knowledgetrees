@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-25T06:03:06+00:00"
+revised_at: "2026-12-26T02:03:17+00:00"
 ---
 
 The public system ships `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty. Public content contains no private host, customer, or owner-identifying material.
@@ -27,7 +27,7 @@ Every mutation honors canonical root identity, access policy, revision locking, 
 
 ## MCP and access
 
-The C11 CLI and 23-tool MCP server share one core with budgeted `refs` expansion. Whole reads and exact lookups render marked, access-checked `![[address]]` inlines with inode cycle protection and expose unexpanded editable source. Owner hashes, renewal, undo and inspections use stored source. Move repairs accessible inline references; remove/combine protect their targets. `what/is/required/of/leaf/inlining.md` owns the acceptance details. Read/access and init/register return structured content; CLI `--json` emits one document. CLI and MCP rewrites set/clear expiry and verifiability. `find`/`grep` scope before ranking/limits. Grep pages matching lines or files by offset, marking each selected hit once despite overlapping context. `find` controls coverage; proof exposes timeout and verbosity.
+The C11 CLI and 23-tool MCP server share one core with budgeted `refs` expansion. Whole reads, exact lookups, stored-source operations and move/remove/combine must satisfy [[what/is/required/of/leaf/inlining.md]]. Read/access and init/register return structured content; CLI `--json` emits one document. CLI and MCP rewrites set/clear expiry and verifiability. `find`/`grep` scope before ranking/limits. Grep pages matching lines or files by offset, marking each selected hit once despite overlapping context. `find` controls coverage and pages by offset after ranking, preserving absolute ranks and query-wide adequacy. JSON and MCP report offset, found and printed counts. Proof exposes timeout and verbosity.
 
 Registered wider roots default to ask; deny and force-private win over grants. Actor defaults and per-root overrides support `allow-on-demand`: qualified reads and scoped `find`/`grep` without default-search inclusion. Trusted launchers may carry user-authorized `KT_ACTOR` authority across working directories and future registrations, without granting other clients access through their folder. MCP client names alone grant nothing. MCP request accepts a preferred scope and offers session scope only when a stable harness session identity exists. Project and session access can be directly relinquished; wider revocation requires user confirmation. Failed elicitation changes nothing and may yield an exact one-time continuation ID. Agents never invent approval: a direct, unambiguous user instruction to access a named root is explicit authorization once kt resolves it. Identity grants require actor policy; otherwise confirm the least sufficient scope. Persistent bypass and direct policy administration remain terminal-only.
 

@@ -435,16 +435,17 @@ static const command_help COMMAND_HELP[] = {
       "  --project             also create empty spec and plan leaves\n"
       "  --json                emit machine-readable result\n" },
     { "find",
-      "usage: kt find [-h] [--limit LIMIT] [--min-coverage COVERAGE]\n"
+      "usage: kt find [-h] [--offset N] [--limit LIMIT] [--min-coverage COVERAGE]\n"
       "               [--local | --global | --root ROOT]\n"
       "               [--json] [--browse] [--branch LABEL] terms [terms ...]",
       "rank keyword matches and show context around matching terms",
       "  terms                 words or a quoted question\n"
       "  --local, --global     rank only the local or global tree\n"
       "  --root ROOT           rank one accessible tree by label or absolute path\n"
+      "  --offset N            skip N ranked results before limiting (default 0)\n"
       "  --limit LIMIT         maximum results to print (default 10)\n"
       "  --min-coverage N      minimum keyword coverage (default 0.6)\n"
-      "  --json                emit {summary, results:[...]}\n"
+      "  --json                emit summary, offset, found, printed and results\n"
       "  --browse              list every leaf in the selected branches\n"
       "  --branch LABEL        label used in the summary line\n" },
     { "open",
@@ -662,6 +663,7 @@ static int cmd_find(int argc, char **argv, int start)
     const char *root = NULL;
     int local = 0, global = 0;
     int limit = 10;
+    kt_find_page page = {0};
     int json = 0;
     int browse = 0;
     double minimum = 0.6;
@@ -687,6 +689,16 @@ static int cmd_find(int argc, char **argv, int start)
         if (matched == 1) {
             if (parse_int_value(value, &limit) != 0) {
                 fail_message("argument --limit: invalid int value: '%s'", value);
+                goto fail;
+            }
+            continue;
+        }
+        matched = need_value(argument, "--offset", argc, argv, &index, &value);
+        if (matched == -1)
+            goto fail;
+        if (matched == 1) {
+            if (parse_int_value(value, &page.offset) != 0) {
+                fail_message("argument --offset: invalid int value: '%s'", value);
                 goto fail;
             }
             continue;
@@ -741,7 +753,7 @@ static int cmd_find(int argc, char **argv, int start)
             goto out_of_memory;
     }
     query_options_init(&options);
-    status = kt_cmd_find(&options, local, global, root, &terms, limit, minimum,
+    status = kt_cmd_find(&options, local, global, root, &terms, limit, &page, minimum,
                          branch, browse, json, &out, &error);
     flush_buffer(stdout, &out);
     report_query_error(status, error);
@@ -3329,7 +3341,7 @@ static int dispatch(int argc, char **argv)
                     if (kt_strvec_push(&terms, argv[index]) != 0)
                         break;
                 query_options_init(&options);
-                status = kt_cmd_find(&options, 0, 0, NULL, &terms, 10, 0.6,
+                status = kt_cmd_find(&options, 0, 0, NULL, &terms, 10, NULL, 0.6,
                                      NULL, 0, 0, &out, &error);
                 flush_buffer(stdout, &out);
                 report_query_error(status, error);

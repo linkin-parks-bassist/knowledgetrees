@@ -1977,6 +1977,7 @@ static kt_json_t *build_tools(void)
                 SCOPE_VALUES, 2, "Restrict search to local or global")) != 0 ||
             props_add(properties, "root", prop_string_desc(
                 "One approved root label or absolute path; mutually exclusive with scope")) != 0 ||
+            props_add(properties, "offset", prop_integer(0, INT32_MAX)) != 0 ||
             props_add(properties, "limit", prop_integer(1, 100)) != 0 ||
             props_add(properties, "min_coverage",
                       prop_number_threshold(0.0, 1.0)) != 0)
@@ -1986,7 +1987,7 @@ static kt_json_t *build_tools(void)
         if (append_tool(tools, make_tool(
                 "find", "Broad search",
                 "Rank keywords in default search roots or one selected tree. Returns root-qualified addresses to open with knowledgetrees.read. "
-                "Text and structured results include short excerpts around matching keywords.",
+                "Text and structured results include short excerpts around matching keywords. Pass the next offset to skip ranked results.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
     }
@@ -3555,6 +3556,9 @@ static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
     kt_strvec terms = KT_STRVEC_INIT;
     int64_t limit = 0;
     int has_limit = 0;
+    int64_t offset = 0;
+    int has_offset = 0;
+    kt_find_page page = {0};
     double minimum = 0.0;
     int has_minimum = 0;
     kt_query_options_t options = query_options(1);
@@ -3566,15 +3570,17 @@ static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
     if (words_arg(arguments, "terms", &terms, error) != 0)
         return -1;
     if (int_arg(arguments, "limit", 1, 100, &limit, &has_limit, error) != 0 ||
+            int_arg(arguments, "offset", 0, INT32_MAX, &offset, &has_offset, error) != 0 ||
             number_arg(arguments, "min_coverage", 1, 0.0, 1, 1.0, &minimum,
                        &has_minimum, error) != 0)
         goto done;
     if (root_scope_arg(arguments, &scope, &root, error) != 0)
         goto done;
+    page.offset = (int)offset;
     status = kt_cmd_find(&options,
                          scope != NULL && strcmp(scope, "local") == 0,
                          scope != NULL && strcmp(scope, "global") == 0,
-                         root, &terms, has_limit ? (int)limit : 10,
+                         root, &terms, has_limit ? (int)limit : 10, &page,
                          has_minimum ? minimum : 0.6, NULL, 0, 0, &out,
                          &api_error);
     if (finish_text(&out, NULL, status, &api_error, "kt find",
@@ -3586,6 +3592,9 @@ static int tool_find(kt_json_t *arguments, tool_outcome *outcome,
         outcome->text = NULL;
         goto done;
     }
+    set_int(outcome->structured, "offset", page.offset);
+    set_int(outcome->structured, "found", page.found);
+    set_int(outcome->structured, "printed", page.printed);
     result = 0;
 
 done:

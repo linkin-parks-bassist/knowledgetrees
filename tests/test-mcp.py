@@ -535,6 +535,23 @@ def main():
             assert excerpt.endswith("Here is the LateNeedle.") and len(excerpt.encode()) <= 160, excerpt
             assert excerpt in result["content"][0]["text"]
         preview.unlink()
+        # Continue past the MCP page-size ceiling, including tied scores.
+        leaves = [project / f".knowledge/page{i:03}.md" for i in range(101)]
+        for path in leaves:
+            path.write_text("RankPagingMarker\n")
+        args = {"terms": "RankPagingMarker", "scope": "local", "limit": 100}
+        addresses = []
+        for offset, count in [(0, 100), (100, 1), (101, 0)]:
+            result = rpc("tools/call", {"name": "find", "arguments": {**args, "offset": offset}})["result"]
+            page = result["structuredContent"]
+            assert (page["offset"], page["found"], page["printed"]) == (offset, 101, count)
+            assert ("next offset: 100" in result["content"][0]["text"]) == (offset == 0)
+            addresses.extend(item["address"] for item in page["results"])
+        assert addresses == ["local:" + path.name for path in leaves]
+        error, text = tool("find", **args, offset=-1)
+        assert error and "offset" in text
+        for path in leaves:
+            path.unlink()
 
         error, text = tool("access_status")
         assert not error and "knowledgetrees.access_request" in text and str(vaults["vault"]) in text

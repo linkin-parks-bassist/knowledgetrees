@@ -179,6 +179,13 @@ Ranked search shows context around a matching keyword even when it appears
 late in a long paragraph. Compact text, JSON and MCP previews use at most
 160 UTF-8 bytes. If only the path matches, the preview shows the opening text.
 
+`kt find` shows ten results by default. To see ranks 11–20, repeat the
+search with `--offset 10`, for example `kt find --local --offset 10 "release date"`.
+Use the next offset shown to continue. `knowledgetrees.find` takes `offset`
+and up to 100 results per page. CLI JSON and MCP structured results report
+`offset`, `found` and `printed`. Continue while `offset + printed < found`.
+Keep the same terms and scope, and start over if the tree changes.
+
 `kt grep` and `knowledgetrees.grep` match the entire stored line before
 selecting an excerpt around its first match. When the output shows `next offset: 50`,
 repeat the search with `--offset 50` (MCP: `offset: 50`). The default page holds

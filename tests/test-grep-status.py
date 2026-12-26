@@ -86,6 +86,22 @@ def main():
         # Scoping must happen before the global path match crowds out the local body match.
         assert "global:what/is/the/sauce.md" in kt("find", "the", "--limit", "1")
         assert "local:how/to/bake/bread.md" in kt("find", "the", "--limit", "1", "--local")
+        for mode in (["the"], ["--browse"]):
+            query = ["find", *mode, "--limit", "1"]
+            assert "next offset: 1" in kt(*query)
+            whole = json.loads(kt("find", *mode, "--json"))
+            pages = [json.loads(kt(*query, "--json", f"--offset={i}"))
+                     for i in range(whole["found"])]
+            assert [p["results"][0] for p in pages] == whole["results"]
+            for i, page in enumerate(pages):
+                assert (page["offset"], page["printed"], page["found"]) == (i, 1, len(pages))
+        assert "2. local:how/to/bake/bread.md" in kt("find", "the", "--offset", "1", "--pretty")
+        exhausted = json.loads(kt("find", "the", "--local", "--offset", "1", "--json"))
+        assert exhausted["found"] == 1 and exhausted["printed"] == 0 and exhausted["results"] == []
+        missing = json.loads(kt("find", "absentword", "--json", "--offset", "3", expected=1))
+        assert (missing["found"], missing["printed"], missing["offset"]) == (0, 0, 3)
+        for invalid in ("-1", "oops"):
+            kt("find", "the", "--offset", invalid, expected=2)
         for selector in (["--global"], ["--root=global"], ["--root", str(global_root)]):
             ranked = json.loads(kt("find", "the", "--limit", "1", "--json", *selector))
             assert [r["address"] for r in ranked["results"]] == ["global:what/is/the/sauce.md"]
