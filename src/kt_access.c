@@ -287,7 +287,25 @@ done:
     return result;
 }
 
-char *kt_resolve_path(const char *path, const char *base)
+/* One short-lived namespace per CLI dispatch or MCP request. Only successful
+ * root/cwd realpaths are memoised, never arbitrary leaf names, missing paths
+ * or access decisions. Use the exact expanded absolute spelling as key: '..'
+ * cannot be normalised before resolving symlinks. */
+static _Thread_local kt_roots_t *root_memo;
+
+void kt_root_memo_begin(kt_roots_t *memo)
+{
+    root_memo = memo;
+}
+
+void kt_root_memo_end(void)
+{
+    if (root_memo != NULL)
+        kt_roots_free(root_memo);
+    root_memo = NULL;
+}
+
+static char *resolve_path(const char *path, const char *base, bool root)
 {
     char *expanded;
     char *absolute;
@@ -321,8 +339,17 @@ char *kt_resolve_path(const char *path, const char *base)
             return NULL;
     }
 
+    if (root && root_memo != NULL) {
+        const char *hit = roots_find(root_memo, absolute);
+        if (hit != NULL) {
+            free(absolute);
+            return kt_strdup(hit);
+        }
+    }
     real = realpath(absolute, NULL);
     if (real != NULL) {
+        if (root && root_memo != NULL)
+            (void)roots_push(root_memo, absolute, real);
         free(absolute);
         return real;
     }
@@ -370,6 +397,16 @@ char *kt_resolve_path(const char *path, const char *base)
     free(work);
     free(absolute);
     return result;
+}
+
+char *kt_resolve_path(const char *path, const char *base)
+{
+    return resolve_path(path, base, false);
+}
+
+static char *resolve_root_path(const char *path, const char *base)
+{
+    return resolve_path(path, base, true);
 }
 
 char *kt_home_directory(void)
@@ -1735,7 +1772,7 @@ int kt_access_config_set_bypass(kt_access_config_t *config, bool enabled,
 char *kt_global_knowledge_root(void)
 {
     const char *value = getenv("KT_GLOBAL_ROOT");
-    return kt_resolve_path(value != NULL ? value : "~/.knowledge", NULL);
+    return resolve_root_path(value != NULL ? value : "~/.knowledge", NULL);
 }
 
 char *kt_access_config_path(void)
@@ -1765,7 +1802,7 @@ char *kt_local_root(const char *cwd)
     char *name;
     char *result;
 
-    directory = kt_resolve_path(cwd != NULL ? cwd : ".", NULL);
+    directory = resolve_root_path(cwd != NULL ? cwd : ".", NULL);
     if (directory == NULL)
         return NULL;
     name = kt_path_basename(directory);
@@ -1778,7 +1815,7 @@ char *kt_local_root(const char *cwd)
     free(directory);
     if (child == NULL)
         return NULL;
-    result = kt_resolve_path(child, NULL);
+    result = resolve_root_path(child, NULL);
     free(child);
     return result;
 }
@@ -1787,7 +1824,7 @@ char *kt_configured_root(const char *name, const kt_config_root_t *spec,
                          const char *cwd)
 {
     if (spec != NULL && spec->has_path && spec->path != NULL)
-        return kt_resolve_path(spec->path, cwd);
+        return resolve_root_path(spec->path, cwd);
     if (name != NULL &&
         (strcmp(name, "local") == 0 || strcmp(name, "project") == 0))
         return kt_local_root(cwd);
@@ -1801,7 +1838,7 @@ char *kt_root_identity(const char *root, const char *cwd)
     char *global;
     char *identity;
 
-    resolved = kt_resolve_path(root, cwd);
+    resolved = resolve_root_path(root, cwd);
     if (resolved == NULL)
         return NULL;
     local = kt_local_root(cwd);
@@ -1941,7 +1978,7 @@ kt_roots_t kt_ancestor_orientation_roots(const kt_access_config_t *config,
     char *directory = NULL;
     size_t i;
 
-    resolved = kt_resolve_path(cwd != NULL ? cwd : ".", NULL);
+    resolved = resolve_root_path(cwd != NULL ? cwd : ".", NULL);
     home = kt_home_directory();
     if (resolved == NULL || home == NULL)
         goto done;
@@ -1990,7 +2027,7 @@ kt_roots_t kt_ancestor_orientation_roots(const kt_access_config_t *config,
 
         if (child == NULL)
             continue;
-        root = kt_resolve_path(child, NULL);
+        root = resolve_root_path(child, NULL);
         free(child);
         if (root == NULL || !kt_path_is_dir(root)) {
             free(root);
@@ -2148,21 +2185,12 @@ static int policy_source(kt_access_decision_t *out, kt_access_t access,
     return decision_assign(out, access, source, NULL, KT_SEARCH_DEFAULT);
 }
 
-/* Read a session grant.  Returns 1 when a matching grant was found, 0 when
- * none applies, -1 on allocation failure. */
-static int session_grant_lookup(const char *session, const char *root,
-                                const char *cwd,
-                                kt_access_decision_t *out)
+/* Open lazily only when policy evaluation reaches session grants. One
+ * catalog traversal can share the read-only handle, never grant results. */
+static int open_session_store(kt_sqlite **store)
 {
-    char *directory = NULL;
-    char *path = NULL;
-    kt_sqlite *database = NULL;
-    kt_sqlite_stmt *statement = NULL;
-    char digest[65];
-    int found = 0;
-    int best_parts = -1;
-    kt_access_t best_access = KT_ACCESS_ASK;
-    int result = 0;
+    char *directory;
+    char *path;
 
     directory = kt_access_state_directory();
     if (directory == NULL)
@@ -2171,15 +2199,31 @@ static int session_grant_lookup(const char *session, const char *root,
     free(directory);
     if (path == NULL)
         return -1;
-    if (!kt_path_is_file(path)) {
-        free(path);
-        return 0;
-    }
-    if (kt_sqlite_open(path, 1, &database) != 0) {
-        free(path);
-        return 0;
-    }
+    if (kt_path_is_file(path))
+        (void)kt_sqlite_open(path, 1, store);
     free(path);
+    return 0;
+}
+
+/* Read a session grant.  Returns 1 when a matching grant was found, 0 when
+ * none applies, -1 on allocation failure. */
+static int session_grant_lookup(const char *session, const char *root,
+                                const char *cwd, kt_sqlite **store,
+                                kt_access_decision_t *out)
+{
+    kt_sqlite *database;
+    kt_sqlite_stmt *statement = NULL;
+    char digest[65];
+    int found = 0;
+    int best_parts = -1;
+    kt_access_t best_access = KT_ACCESS_ASK;
+    int result = 0;
+
+    if (*store == NULL && open_session_store(store) != 0)
+        return -1;
+    database = *store;
+    if (database == NULL)
+        return 0;
     if (kt_sqlite_prepare(
             database,
             "SELECT name FROM sqlite_master WHERE name='grants'", &statement,
@@ -2229,14 +2273,13 @@ static int session_grant_lookup(const char *session, const char *root,
 done:
     if (statement != NULL)
         kt_sqlite_finalize(statement);
-    kt_sqlite_close(database);
     return result;
 }
 
-int kt_resolve_root_access_full(
+static int resolve_root_access(
     const char *root, const char *label, const char *cwd,
-    const kt_access_config_t *config,
-    const kt_configured_policies_t *policies, kt_access_decision_t *out)
+    const kt_access_config_t *config, const kt_configured_policies_t *policies,
+    kt_sqlite **store, kt_access_decision_t *out)
 {
     char *cwd_resolved = NULL;
     char *root_resolved = NULL;
@@ -2255,10 +2298,10 @@ int kt_resolve_root_access_full(
     if (config == NULL)
         return set_error(NULL, "invalid kt access configuration");
 
-    cwd_resolved = kt_resolve_path(cwd != NULL ? cwd : ".", NULL);
+    cwd_resolved = resolve_root_path(cwd != NULL ? cwd : ".", NULL);
     if (cwd_resolved == NULL)
         goto done;
-    root_resolved = kt_resolve_path(root, cwd);
+    root_resolved = resolve_root_path(root, cwd);
     if (root_resolved == NULL)
         goto done;
     local = kt_local_root(cwd_resolved);
@@ -2322,8 +2365,8 @@ int kt_resolve_root_access_full(
         kt_search_mode_t best_search = KT_SEARCH_DEFAULT;
         char *best_path = NULL;
         for (size_t i = 0; i < actor_entry->root_count; i++) {
-            char *candidate = kt_resolve_path(actor_entry->roots[i].path,
-                                              NULL);
+            char *candidate = resolve_root_path(actor_entry->roots[i].path,
+                                                 NULL);
             if (candidate == NULL)
                 continue;
             if (strcmp(root_resolved, candidate) == 0 ||
@@ -2448,7 +2491,7 @@ int kt_resolve_root_access_full(
         char *session = kt_access_session();
         if (session != NULL && session[0] != '\0') {
             int found = session_grant_lookup(session, root_resolved,
-                                             cwd_resolved, out);
+                                             cwd_resolved, store, out);
             free(session);
             if (found < 0)
                 goto done;
@@ -2474,6 +2517,18 @@ done:
     free(local);
     if (result != 0 && out->source != NULL)
         kt_access_decision_free(out);
+    return result;
+}
+
+int kt_resolve_root_access_full(
+    const char *root, const char *label, const char *cwd,
+    const kt_access_config_t *config,
+    const kt_configured_policies_t *policies, kt_access_decision_t *out)
+{
+    kt_sqlite *store = NULL;
+    int result = resolve_root_access(root, label, cwd, config, policies,
+                                     &store, out);
+    kt_sqlite_close(store);
     return result;
 }
 
@@ -2534,22 +2589,28 @@ void kt_access_view_free(kt_access_view_t *view)
     view->decision_count = 0;
 }
 
-int kt_access_view_load(kt_access_view_t *view, char **error)
+int kt_access_view_load(const char *cwd, kt_access_view_t *view, char **error)
 {
     kt_access_config_t config;
     kt_roots_t catalog = { NULL, 0 };
     kt_configured_policies_t policies = { NULL, 0 };
     int result = -1;
+    kt_sqlite *store = NULL;
+    char *directory = NULL;
 
     memset(view, 0, sizeof(*view));
     if (kt_access_config_load(&config, error) != 0)
         return -1;
-    catalog = kt_discovered_roots(&config, NULL);
+    if (cwd == NULL) {
+        directory = getcwd(NULL, 0);
+        cwd = directory;
+    }
+    catalog = kt_discovered_roots(&config, cwd);
     if (catalog.count > 0 && catalog.items == NULL) {
         set_error(error, "out of memory");
         goto done;
     }
-    if (kt_configured_policies_build(&config, NULL, &policies, error) != 0)
+    if (kt_configured_policies_build(&config, cwd, &policies, error) != 0)
         goto done;
     view->roots = catalog.items;
     view->root_count = catalog.count;
@@ -2563,9 +2624,9 @@ int kt_access_view_load(kt_access_view_t *view, char **error)
         }
         view->decision_count = view->root_count;
         for (size_t i = 0; i < view->root_count; i++) {
-            if (kt_resolve_root_access_full(
-                    view->roots[i].path, view->roots[i].label, NULL,
-                    &config, &policies, &view->decisions[i]) != 0) {
+            if (resolve_root_access(
+                    view->roots[i].path, view->roots[i].label, cwd,
+                    &config, &policies, &store, &view->decisions[i]) != 0) {
                 set_error(error, "out of memory");
                 goto done;
             }
@@ -2574,6 +2635,8 @@ int kt_access_view_load(kt_access_view_t *view, char **error)
     result = 0;
 
 done:
+    kt_sqlite_close(store);
+    free(directory);
     if (result != 0)
         kt_access_view_free(view);
     kt_configured_policies_free(&policies);

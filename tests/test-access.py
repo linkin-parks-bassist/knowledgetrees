@@ -129,11 +129,15 @@ def main():
                 run("open", "global:where/is/private.md", expected=3)
                 # Session-only grant cannot leak to another session or another project.
                 decision("global", "allow", "session")
+                # A view shares the read-only store handle, not decisions.
+                assert str(global_root) in run("roots")
                 run("open", "global:where/is/private.md")
                 with patch.dict(os.environ, {"KT_SESSION_ID": "session-two"}):
+                    assert str(global_root) not in run("roots")
                     run("open", "global:where/is/private.md", expected=3)
                 run("open", "global:where/is/private.md", cwd=other, expected=3)
                 decision("global", "reset", "session")
+                assert str(global_root) not in run("roots")
                 # Always-allow and root-level deny persist independently of project/session grants.
                 decision("global", "allow", "all")
                 run("open", "global:where/is/private.md", cwd=other)

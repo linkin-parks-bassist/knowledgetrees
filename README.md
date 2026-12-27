@@ -147,9 +147,10 @@ retrieved separately and composed for the task.
 
 When MCP tools are available, agents use them in preference to the shell. The
 CLI and server call the same C core in-process, keeping access, revisions,
-lifecycle, and proofs consistent. The server caches root views, inventories, and
-parsed leaves across calls, checking filesystem notifications and metadata for
-changes. Tool names are plain (`read`, `rewrite`); each
+lifecycle, and proofs consistent. Each command or MCP request memoises successful
+root path resolutions until it finishes or waits for client approval. The server
+reuses root views, inventories, and parsed leaves across calls, checking filesystem
+notifications and metadata for changes. Tool names are plain (`read`, `rewrite`); each
 harness adds its own server prefix, such as `mcp__knowledgetrees__read` or
 `knowledgetrees_read`, so this guide writes them `knowledgetrees.read`.
 

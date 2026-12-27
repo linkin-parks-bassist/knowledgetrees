@@ -2214,8 +2214,7 @@ static int load_config(kt_access_config_t *config, char **error)
     return kt_access_config_load(config, error);
 }
 
-static int orientation_summary(const kt_roots_t *roots, const char *cwd,
-                               int pretty)
+static int orientation_summary(const kt_access_view_t *view, int pretty)
 {
     size_t index;
     char *entry = NULL;
@@ -2224,15 +2223,10 @@ static int orientation_summary(const kt_roots_t *roots, const char *cwd,
     kt_leaf_parts parts;
     int printed = 0;
 
-    (void)cwd;
-    for (index = 0; index < roots->count; index++) {
-        kt_access_t policy = KT_ACCESS_ASK;
-        if (kt_root_access(roots->items[index].path, roots->items[index].label,
-                           cwd, &policy, NULL) != 0)
+    for (index = 0; index < view->root_count; index++) {
+        if (view->decisions[index].policy != KT_ACCESS_ALLOW)
             continue;
-        if (policy != KT_ACCESS_ALLOW)
-            continue;
-        entry = kt_path_join(roots->items[index].path, "where/am/i.md");
+        entry = kt_path_join(view->roots[index].path, "where/am/i.md");
         if (entry != NULL && kt_path_is_file(entry))
             break;
         free(entry);
@@ -2265,11 +2259,9 @@ static int orientation_summary(const kt_roots_t *roots, const char *cwd,
 
 static int cmd_roots(int argc, char **argv, int start, int no_command)
 {
-    kt_access_config_t config;
-    kt_roots_t roots;
+    kt_access_view_t view;
     kt_json_t *array = NULL;
     char *error = NULL;
-    char *cwd = getcwd(NULL, 0);
     int json = 0;
     int index;
 
@@ -2281,28 +2273,19 @@ static int cmd_roots(int argc, char **argv, int start, int no_command)
             continue;
         }
         fail_message("unrecognized arguments: %s", argv[index]);
-        free(cwd);
         return 2;
     }
-    if (load_config(&config, &error) != 0) {
-        free(cwd);
+    if (kt_access_view_load(NULL, &view, &error) != 0)
         return fail_error_owned(error, 2);
-    }
-    if (cwd == NULL)
-        cwd = kt_resolve_path(".", NULL);
-    roots = kt_discovered_roots(&config, cwd);
     if (json)
         array = kt_json_array();
     {
         size_t root_index;
-        for (root_index = 0; root_index < roots.count; root_index++) {
-            kt_access_t policy = KT_ACCESS_ASK;
-            const char *label = roots.items[root_index].label;
-            const char *root = roots.items[root_index].path;
+        for (root_index = 0; root_index < view.root_count; root_index++) {
+            kt_access_t policy = view.decisions[root_index].policy;
+            const char *label = view.roots[root_index].label;
+            const char *root = view.roots[root_index].path;
 
-            if (kt_resolve_root_access(root, label, cwd, &config, NULL,
-                                       &policy) != 0)
-                continue;
             if (policy == KT_ACCESS_FORCE_PRIVATE)
                 continue;
             if (json) {
@@ -2342,7 +2325,7 @@ static int cmd_roots(int argc, char **argv, int start, int no_command)
             kt_json_free(array);
         }
     } else if (no_command) {
-        (void)orientation_summary(&roots, cwd, g_pretty);
+        (void)orientation_summary(&view, g_pretty);
         if (g_pretty) {
             fputs("\nkt find leaves                     ranked keyword lookup\n"
                   "kt where is vivado                 exact answer or nearby matches\n"
@@ -2360,9 +2343,7 @@ static int cmd_roots(int argc, char **argv, int start, int no_command)
                   stdout);
         }
     }
-    kt_roots_free(&roots);
-    kt_access_config_free(&config);
-    free(cwd);
+    kt_access_view_free(&view);
     return 0;
 }
 
@@ -3340,7 +3321,7 @@ static int dispatch(int argc, char **argv)
 
 int kt_cli_main(int argc, char **argv);
 
-int kt_cli_main(int argc, char **argv)
+static int run_command(int argc, char **argv)
 {
     char **arguments = NULL;
     char **grown;
@@ -3447,5 +3428,14 @@ int kt_cli_main(int argc, char **argv)
     count += 1;
     result = dispatch(count, arguments);
     free(arguments);
+    return result;
+}
+
+int kt_cli_main(int argc, char **argv)
+{
+    kt_roots_t memo = { NULL, 0 };
+    kt_root_memo_begin(&memo);
+    int result = run_command(argc, argv);
+    kt_root_memo_end();
     return result;
 }

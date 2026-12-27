@@ -392,7 +392,7 @@ static int session_begin(kt_query_session *session,
     session->lean = session->options->lean;
     session->cache = session->options->cache;
     if (session->cache == NULL) {
-        session->cache = kt_cache_create();
+        session->cache = kt_cache_create(false);
         if (session->cache == NULL)
             return query_error(error, "kt: out of memory");
         session->owns_cache = 1;

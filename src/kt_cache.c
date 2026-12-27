@@ -212,95 +212,6 @@ static void map_reset(kt_map *map)
 }
 
 /* ------------------------------------------------------------------ */
-/* Token set                                                           */
-/* ------------------------------------------------------------------ */
-
-typedef struct {
-    char **items;
-    size_t count;
-    size_t capacity;
-    size_t *buckets; /* index + 1, zero when empty */
-    size_t bucket_count;
-} kt_token_set;
-
-static int token_set_rehash(kt_token_set *set, size_t bucket_count)
-{
-    size_t *buckets;
-    size_t index;
-
-    buckets = calloc(bucket_count, sizeof(*buckets));
-    if (buckets == NULL)
-        return -1;
-    for (index = 0; index < set->count; index++) {
-        size_t position = map_hash(set->items[index]) & (bucket_count - 1);
-        while (buckets[position] != 0)
-            position = (position + 1) & (bucket_count - 1);
-        buckets[position] = index + 1;
-    }
-    free(set->buckets);
-    set->buckets = buckets;
-    set->bucket_count = bucket_count;
-    return 0;
-}
-
-static int token_set_add(kt_token_set *set, char *owned)
-{
-    size_t position;
-
-    if (set->bucket_count == 0 ||
-            (set->count + 1) * 4 >= set->bucket_count * 3) {
-        size_t target = set->bucket_count ? set->bucket_count * 2 : 32;
-        if (token_set_rehash(set, target) != 0) {
-            free(owned);
-            return -1;
-        }
-    }
-    position = map_hash(owned) & (set->bucket_count - 1);
-    for (;;) {
-        size_t slot = set->buckets[position];
-        if (slot == 0)
-            break;
-        if (strcmp(set->items[slot - 1], owned) == 0) {
-            free(owned);
-            return 0;
-        }
-        position = (position + 1) & (set->bucket_count - 1);
-    }
-    if (set->count == set->capacity) {
-        size_t capacity = set->capacity ? set->capacity * 2 : 32;
-        char **grown = realloc(set->items, capacity * sizeof(*grown));
-        if (grown == NULL) {
-            free(owned);
-            return -1;
-        }
-        set->items = grown;
-        set->capacity = capacity;
-    }
-    set->items[set->count] = owned;
-    set->buckets[position] = set->count + 1;
-    set->count++;
-    return 1;
-}
-
-static void token_set_free(kt_token_set *set)
-{
-    size_t index;
-
-    for (index = 0; index < set->count; index++)
-        free(set->items[index]);
-    free(set->items);
-    free(set->buckets);
-    memset(set, 0, sizeof(*set));
-}
-
-static int token_is_word(unsigned char value)
-{
-    return (value >= 'a' && value <= 'z') ||
-           (value >= 'A' && value <= 'Z') ||
-           (value >= '0' && value <= '9') || value >= 0x80;
-}
-
-/* ------------------------------------------------------------------ */
 /* Cache structures                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -311,7 +222,6 @@ typedef struct {
     size_t leaf_capacity;
     char **dirs;
     struct stat *dir_stats;
-    int *dir_watches;
     size_t dir_count;
     size_t dir_capacity;
     int watches_active;
@@ -357,13 +267,12 @@ static int string_array_push(char ***items, size_t *count, size_t *capacity,
 }
 
 static int root_dir_append(kt_cache_root *root, char *directory,
-                           const struct stat *information, int watch)
+                           const struct stat *information)
 {
     if (root->dir_count == root->dir_capacity) {
         size_t next = root->dir_capacity ? root->dir_capacity * 2 : 8;
         char **dirs = realloc(root->dirs, next * sizeof(*dirs));
         struct stat *stats;
-        int *watches;
 
         if (dirs == NULL)
             return -1;
@@ -372,15 +281,10 @@ static int root_dir_append(kt_cache_root *root, char *directory,
         if (stats == NULL)
             return -1;
         root->dir_stats = stats;
-        watches = realloc(root->dir_watches, next * sizeof(*watches));
-        if (watches == NULL)
-            return -1;
-        root->dir_watches = watches;
         root->dir_capacity = next;
     }
     root->dirs[root->dir_count] = directory;
     root->dir_stats[root->dir_count] = *information;
-    root->dir_watches[root->dir_count] = watch;
     root->dir_count++;
     return 0;
 }
@@ -405,16 +309,17 @@ static void cache_remove_root_watches(kt_cache_t *cache, kt_cache_root *root)
 }
 
 static int cache_add_watch(kt_cache_t *cache, kt_cache_root *root,
-                           const char *directory, int *out)
+                           const char *directory)
 {
-#ifdef __linux__
+#if defined(__linux__) && defined(IN_MASK_CREATE)
     int watch;
 
-    (void)root;
-    *out = -1;
     if (cache->inotify_fd < 0)
         return -1;
-    watch = inotify_add_watch(cache->inotify_fd, directory,
+    /* Nested roots may overlap. Never take ownership of an existing watch:
+     * its original owner could remove it on refresh. Fall back to stat for
+     * the second inventory and on kernels without exclusive creation. */
+    watch = inotify_add_watch(cache->inotify_fd, directory, IN_MASK_CREATE |
                               IN_CREATE | IN_DELETE | IN_MOVED_FROM |
                               IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF |
                               IN_ATTRIB | IN_ONLYDIR);
@@ -433,13 +338,11 @@ static int cache_add_watch(kt_cache_t *cache, kt_cache_root *root,
     cache->watches[cache->watch_count].watch = watch;
     cache->watches[cache->watch_count].root = root;
     cache->watch_count++;
-    *out = watch;
     return 0;
 #else
     (void)cache;
     (void)root;
     (void)directory;
-    *out = -1;
     return -1;
 #endif
 }
@@ -456,13 +359,11 @@ static void root_inventory_clear(kt_cache_t *cache, kt_cache_root *root)
         free(root->dirs[index]);
     free(root->dirs);
     free(root->dir_stats);
-    free(root->dir_watches);
     root->leaves = NULL;
     root->leaf_count = 0;
     root->leaf_capacity = 0;
     root->dirs = NULL;
     root->dir_stats = NULL;
-    root->dir_watches = NULL;
     root->dir_count = 0;
     root->dir_capacity = 0;
     root->watches_active = 0;
@@ -495,7 +396,6 @@ static int inventory_walk(kt_cache_t *cache, kt_cache_root *root,
     kt_strvec names = { NULL, 0, 0 };
     char *directory_copy;
     size_t index;
-    int watch = -1;
 
     if (stat(directory, &information) != 0)
         return 0;
@@ -507,12 +407,10 @@ static int inventory_walk(kt_cache_t *cache, kt_cache_root *root,
         kt_strvec_free(&names);
         return cache_error(error, "kt: out of memory");
     }
-    if (cache_add_watch(cache, root, directory, &watch) != 0) {
+    if (root->watches_active &&
+            cache_add_watch(cache, root, directory) != 0)
         root->watches_active = 0;
-    } else if (cache->inotify_fd >= 0) {
-        root->watches_active = 1;
-    }
-    if (root_dir_append(root, directory_copy, &information, watch) != 0) {
+    if (root_dir_append(root, directory_copy, &information) != 0) {
         free(directory_copy);
         kt_strvec_free(&names);
         cache_remove_root_watches(cache, root);
@@ -614,6 +512,8 @@ static void cache_drain_events(kt_cache_t *cache)
                     cache->watches[index].root->valid = 0;
                 continue;
             }
+            /* Removed watches already lost their inventory, and kernel
+             * removals deliver DELETE_SELF/UNMOUNT before IGNORED. */
             if (event->mask & IN_IGNORED)
                 continue;
             for (index = 0; index < cache->watch_count; index++) {
@@ -650,7 +550,9 @@ static int root_dirs_unchanged(const kt_cache_root *root)
         return 0;
     if (exists && !stat_identity_same(&information, &root->root_stat))
         return 0;
-    if (!exists)
+    /* Moving an ancestor can replace the root without notifying a watch
+     * on the old inode. Always check the root itself, even with watches. */
+    if (!exists || root->watches_active)
         return 1;
     for (index = 0; index < root->dir_count; index++) {
         if (stat(root->dirs[index], &information) != 0)
@@ -667,7 +569,7 @@ static int cache_refresh_root(kt_cache_t *cache, kt_cache_root *root,
     int status = 0;
 
     root_inventory_clear(cache, root);
-    root->watches_active = 0;
+    root->watches_active = cache->inotify_fd >= 0;
     root->root_stat_valid = stat(root->path, &root->root_stat) == 0;
     if (root->root_stat_valid && S_ISDIR(root->root_stat.st_mode)) {
         status = inventory_walk(cache, root, root->path, error);
@@ -675,6 +577,10 @@ static int cache_refresh_root(kt_cache_t *cache, kt_cache_root *root,
             root_inventory_clear(cache, root);
             return status;
         }
+    }
+    if (!root->watches_active || root->dir_count == 0) {
+        root->watches_active = 0;
+        cache_remove_root_watches(cache, root);
     }
     root->valid = 1;
     return 0;
@@ -708,8 +614,6 @@ static kt_cache_root *cache_find_root(kt_cache_t *cache, const char *path,
 
 static void leaf_free(kt_cache_leaf_t *leaf)
 {
-    size_t index;
-
     if (leaf == NULL)
         return;
     free(leaf->path);
@@ -717,55 +621,7 @@ static void leaf_free(kt_cache_leaf_t *leaf)
     kt_leaf_metadata_free(&leaf->metadata);
     free(leaf->body);
     free(leaf->lower_body);
-    for (index = 0; index < leaf->token_count; index++)
-        free(leaf->tokens[index]);
-    free(leaf->tokens);
     free(leaf);
-}
-
-static int leaf_tokens_build(const char *body, char ***out, size_t *count)
-{
-    kt_token_set set;
-    const unsigned char *cursor = (const unsigned char *)body;
-
-    memset(&set, 0, sizeof(set));
-    while (*cursor != '\0') {
-        size_t start;
-        char *token;
-        size_t index;
-        int added;
-
-        if (!token_is_word(*cursor)) {
-            cursor++;
-            continue;
-        }
-        start = (size_t)(cursor - (const unsigned char *)body);
-        while (token_is_word(*cursor))
-            cursor++;
-        token = kt_strndup(body + start,
-                           (size_t)(cursor - (const unsigned char *)body) -
-                           start);
-        if (token == NULL) {
-            token_set_free(&set);
-            return -1;
-        }
-        for (index = 0; token[index] != '\0'; index++) {
-            unsigned char value = (unsigned char)token[index];
-            if (value >= 'A' && value <= 'Z')
-                token[index] = (char)(value - 'A' + 'a');
-        }
-        added = token_set_add(&set, token);
-        if (added < 0) {
-            token_set_free(&set);
-            return -1;
-        }
-    }
-    *out = set.items;
-    *count = set.count;
-    set.items = NULL;
-    set.count = 0;
-    token_set_free(&set);
-    return 0;
 }
 
 static int cache_leaf_load(const char *canonical, const struct stat *information,
@@ -816,21 +672,10 @@ static int cache_leaf_load(const char *canonical, const struct stat *information
     parts.body = NULL;
     leaf->body_offset = parts.body_offset;
     kt_leaf_parts_free(&parts);
-    kt_leaf_error_clear(&leaf_error);
-    if (kt_leaf_word_count(leaf->body, &leaf->word_count,
-                           &leaf_error) != KT_LEAF_OK)
-        goto nomem;
-    kt_leaf_error_clear(&leaf_error);
-    if (kt_leaf_date_count(leaf->body, &leaf->date_count, NULL,
-                           &leaf_error) != KT_LEAF_OK)
-        goto nomem;
     leaf->lower_body = kt_strdup(leaf->body);
     if (leaf->lower_body == NULL)
         goto nomem;
     kt_str_tolower(leaf->lower_body);
-    if (leaf_tokens_build(leaf->body, &leaf->tokens,
-                          &leaf->token_count) != 0)
-        goto nomem;
     *out = leaf;
     return 0;
 
@@ -851,56 +696,6 @@ static void cache_clear_view(kt_cache_t *cache)
     free(cache->view_signature);
     cache->view_signature = NULL;
     cache->have_view = 0;
-}
-
-static int load_view_for_cwd(const char *cwd, kt_access_view_t *view,
-                             char **error)
-{
-    kt_access_config_t config;
-    kt_roots_t catalog = { NULL, 0 };
-    kt_configured_policies_t policies = { NULL, 0 };
-    int result = -1;
-
-    memset(view, 0, sizeof(*view));
-    if (kt_access_config_load(&config, error) != 0)
-        return -1;
-    catalog = kt_discovered_roots(&config, cwd);
-    if (catalog.count > 0 && catalog.items == NULL) {
-        cache_error(error, "kt: out of memory");
-        goto done;
-    }
-    if (kt_configured_policies_build(&config, cwd, &policies, error) != 0)
-        goto done;
-    view->roots = catalog.items;
-    view->root_count = catalog.count;
-    catalog.items = NULL;
-    catalog.count = 0;
-    if (view->root_count > 0) {
-        size_t index;
-        view->decisions = calloc(view->root_count, sizeof(*view->decisions));
-        if (view->decisions == NULL) {
-            cache_error(error, "kt: out of memory");
-            goto done;
-        }
-        view->decision_count = view->root_count;
-        for (index = 0; index < view->root_count; index++) {
-            if (kt_resolve_root_access_full(
-                    view->roots[index].path, view->roots[index].label, cwd,
-                    &config, &policies, &view->decisions[index]) != 0) {
-                cache_error(error, "kt: out of memory");
-                goto done;
-            }
-        }
-    }
-    result = 0;
-
-done:
-    if (result != 0)
-        kt_access_view_free(view);
-    kt_configured_policies_free(&policies);
-    kt_roots_free(&catalog);
-    kt_access_config_free(&config);
-    return result;
 }
 
 static void append_stat_field(kt_strbuf *buffer, const char *path)
@@ -977,15 +772,16 @@ fail:
 /* Public API                                                          */
 /* ------------------------------------------------------------------ */
 
-kt_cache_t *kt_cache_create(void)
+kt_cache_t *kt_cache_create(bool persistent)
 {
     kt_cache_t *cache = calloc(1, sizeof(*cache));
 
     if (cache == NULL)
         return NULL;
 #ifdef __linux__
-    cache->inotify_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    cache->inotify_fd = persistent ? inotify_init1(IN_NONBLOCK | IN_CLOEXEC) : -1;
 #else
+    (void)persistent;
     cache->inotify_fd = -1;
 #endif
     return cache;
@@ -1025,7 +821,7 @@ int kt_cache_access_view(kt_cache_t *cache, const char *cwd,
         return 0;
     }
     cache_clear_view(cache);
-    if (load_view_for_cwd(cwd, &cache->view, error) != 0) {
+    if (kt_access_view_load(cwd, &cache->view, error) != 0) {
         free(signature);
         return -1;
     }
@@ -1055,20 +851,13 @@ int kt_cache_inventory(kt_cache_t *cache, const char *root,
         free(canonical);
         return -1;
     }
-    if (entry->valid) {
-        if (entry->watches_active && cache->inotify_fd >= 0) {
-            /* Events were drained above; validity survived them. */
-        } else if (root_dirs_unchanged(entry)) {
-            out->root = entry->path;
-            out->paths = (const char *const *)entry->leaves;
-            out->count = entry->leaf_count;
+    /* After draining events a fully watched, still-valid inventory is hot.
+     * A partial watch set cannot establish freshness, so check every dir. */
+    if (!entry->valid || !root_dirs_unchanged(entry)) {
+        if (cache_refresh_root(cache, entry, error) != 0) {
             free(canonical);
-            return 0;
+            return -1;
         }
-    }
-    if (cache_refresh_root(cache, entry, error) != 0) {
-        free(canonical);
-        return -1;
     }
     out->root = entry->path;
     out->paths = (const char *const *)entry->leaves;

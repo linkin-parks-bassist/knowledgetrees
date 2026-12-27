@@ -19,7 +19,7 @@
  *      memory with no readdir(3) traversal at all; when inotify is unavailable
  *      a recorded directory mtime vector is checked instead.
  *   3. Per-leaf parsed state: identity/stat fields, raw bytes, SHA-256
- *      revision, front matter, body, word/date counts and lowercase tokens.
+ *      revision, front matter, body and its lowercase search copy.
  *
  * The cache is not thread-safe.  It is designed for the single-threaded CLI
  * and MCP request loops.
@@ -54,7 +54,6 @@ typedef struct kt_cache kt_cache_t;
 /*
  * One parsed leaf.  All pointers are owned by the cache.  metadata and body
  * are produced by kt_leaf_parts_parse(), so body excludes any front matter.
- * tokens are the unique lowercase words of the body in first-seen order.
  */
 typedef struct {
     char *path;          /* canonical absolute path */
@@ -68,11 +67,7 @@ typedef struct {
     kt_leaf_metadata metadata;
     char *body;
     size_t body_offset;
-    size_t word_count;
-    size_t date_count;
     char *lower_body;         /* raw body with ASCII lowercasing */
-    char **tokens;            /* unique lowercase body tokens */
-    size_t token_count;
 } kt_cache_leaf_t;
 
 /* ------------------------------------------------------------------ */
@@ -94,8 +89,8 @@ typedef struct {
 /* Lifecycle                                                           */
 /* ------------------------------------------------------------------ */
 
-/* Create a cache.  NULL when memory is exhausted. */
-kt_cache_t *kt_cache_create(void);
+/* Only persistent caches need recursive watches. NULL on allocation failure. */
+kt_cache_t *kt_cache_create(bool persistent);
 
 /* Destroy a cache and release every entry, watch and file descriptor. */
 void kt_cache_free(kt_cache_t *cache);

@@ -9,7 +9,7 @@
  * kt_leaf) directly; no sibling kt process is spawned.
  *
  * One kt_cache_t lives for the whole session so unchanged roots, directory
- * inventories, parsed leaves and tokenised bodies are reused.  Mutations that
+ * inventories, parsed leaves and lowercase bodies are reused.  Mutations that
  * can change cached state invalidate the cache; the access view additionally
  * reloads itself when the registry or session-grant store changes.
  */
@@ -4806,26 +4806,18 @@ done:
 static int tool_roots(kt_json_t *arguments, tool_outcome *outcome,
                       char **error)
 {
-    kt_access_config_t config;
-    kt_roots_t discovered;
+    kt_access_view_t view;
     kt_strbuf out = KT_STRBUF_INIT;
     size_t index;
     int result = -1;
 
     (void)arguments;
-    memset(&config, 0, sizeof(config));
-    if (load_config(&config, error) != 0)
+    if (kt_access_view_load(NULL, &view, error) != 0)
         return -1;
-    discovered = kt_discovered_roots(&config, NULL);
-    for (index = 0; index < discovered.count; index++) {
-        kt_access_t policy;
-        const char *label = discovered.items[index].label;
-        const char *root = discovered.items[index].path;
-        if (kt_resolve_root_access(root, label, NULL, &config, NULL,
-                                   &policy) != 0) {
-            fail(error, "out of memory");
-            goto done;
-        }
+    for (index = 0; index < view.root_count; index++) {
+        kt_access_t policy = view.decisions[index].policy;
+        const char *label = view.roots[index].label;
+        const char *root = view.roots[index].path;
         if (policy == KT_ACCESS_FORCE_PRIVATE)
             continue;
         if (kt_strbuf_appendf(&out, "%s\t%s\t%s\n", label,
@@ -4849,8 +4841,7 @@ static int tool_roots(kt_json_t *arguments, tool_outcome *outcome,
     result = 0;
 
 done:
-    kt_roots_free(&discovered);
-    kt_access_config_free(&config);
+    kt_access_view_free(&view);
     kt_strbuf_free(&out);
     return result;
 }
@@ -5603,6 +5594,8 @@ static int elicit(const char *message_text, kt_json_t *schema,
     }
     send_json_value(request);
 
+    /* Filesystem topology may change while the client asks for consent. */
+    kt_root_memo_end();
     response = read_response(identifier, elicitation_error);
     if (response == NULL)
         return -1;
@@ -7532,7 +7525,7 @@ int kt_mcp_main(int argc, char **argv)
     signal(SIGPIPE, SIG_IGN);
     if (prepare_working_directory() != 0)
         return 1;
-    g_cache = kt_cache_create();
+    g_cache = kt_cache_create(true);
     if (g_cache == NULL) {
         fprintf(stderr, "kt-mcp: out of memory\n");
         return 1;
@@ -7556,7 +7549,10 @@ int kt_mcp_main(int argc, char **argv)
             kt_json_free(message);
             continue;
         }
+        kt_roots_t memo = { NULL, 0 };
+        kt_root_memo_begin(&memo);
         reply = respond(message);
+        kt_root_memo_end();
         if (reply != NULL)
             send_json_value(reply);
         kt_json_free(message);

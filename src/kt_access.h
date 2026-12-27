@@ -187,6 +187,11 @@ int kt_access_config_set_bypass(kt_access_config_t *config, bool enabled,
 /* Paths and root discovery                                            */
 /* ------------------------------------------------------------------ */
 
+/* Scope a zero-initialised root spelling table to one command on this thread.
+ * End frees its entries. Outside this scope root resolution is uncached. */
+void kt_root_memo_begin(kt_roots_t *memo);
+void kt_root_memo_end(void);
+
 /* ~/.knowledge, or KT_GLOBAL_ROOT, resolved like pathlib. */
 char *kt_global_knowledge_root(void);
 
@@ -272,7 +277,7 @@ typedef struct {
 } kt_access_view_t;
 
 /* Discover, resolve, and canonicalize every catalog root once. */
-int kt_access_view_load(kt_access_view_t *view, char **error);
+int kt_access_view_load(const char *cwd, kt_access_view_t *view, char **error);
 void kt_access_view_free(kt_access_view_t *view);
 
 const kt_access_decision_t *kt_access_view_decision(
