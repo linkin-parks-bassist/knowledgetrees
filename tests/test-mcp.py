@@ -307,6 +307,14 @@ def main():
         assert error and "either scope or root" in text
         error, text = tool("prove", root=str(global_root))
         assert not error and "0 brown" in text
+        for label, path in (("global", global_root), ("project", project / ".knowledge")):
+            error, text = tool("prove", root=label)
+            assert not error and "0 brown" in text, text
+            assert tool("prove", root=str(path)) == (False, text)
+        error, text = tool("prove", root="no-such-tree")
+        assert error and "no-such-tree" in text, text
+        error, text = tool("prove", root="vault")
+        assert error and "access" in text.lower() and "SECRET" not in text, text
         error, text = tool("status", root=str(global_root))
         assert not error and "0 brown" in text
         error, text = tool("prove", scope="global", root=str(global_root))

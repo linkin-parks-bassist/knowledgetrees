@@ -614,7 +614,7 @@ static const command_help COMMAND_HELP[] = {
       "check marked proofs: [directory] [tokens] [options]",
       "  directory             optional knowledge root to check\n"
       "  tokens                select leaves matching any exact semantic path component\n"
-      "  -r, --root ROOT       check one exact accessible knowledge root\n"
+      "  -r, --root ROOT       check an accessible root by label or directory (./NAME for a path)\n"
       "  --local               check only the current-directory .knowledge root\n"
       "  --global              check only the global knowledge root\n"
       "  --timeout SECONDS     maximum seconds for each individual proof (default 30)\n"

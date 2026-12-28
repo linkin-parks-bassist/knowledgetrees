@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T15:06:25+00:00"
+revised_at: "2026-12-28T10:20:11+00:00"
 ---
 
 Run `python3 -B tests/test-proofs.py`. It checks that every executable predicate
@@ -13,7 +13,7 @@ clearance, fully read-only `--no-stamp`, proof-free leaves, malformed decorated
 markers, flat skill metadata, preserved hardlink identity, and the absence of
 steady-state file churn.
 
-The duplicate-registration fixture invokes `kt prove` from a sibling directory with both a project and its `.knowledge` tree selected. Only the tree runs, once, with the project as cwd. The parent entry produces a warning and selecting that entry alone produces a scope error. Repository Markdown remains unchanged. Failed commands identify the proof cwd.
+The duplicate-registration fixture invokes `kt prove` from a sibling directory with both a project and its `.knowledge` tree selected. Only the tree runs, once, with the project as cwd. The parent entry produces a warning and selecting that entry alone produces a scope error. Repository Markdown remains unchanged. The CLI checks that a label takes precedence over a same-named directory. MCP compares label and path summaries and exercises an unapproved label. Both interfaces report missing roots as input errors even without verbose mode. Failed commands identify the proof cwd.
 
 The shell fixture supplies a failing `BASH_ENV` and inherited shell options. A Bash proof and its child run without that startup file while retaining strict mode and a project variable. A failing Python fixture verifies the bounded stderr tail in the default text report without leaking stdout into the summary.
 

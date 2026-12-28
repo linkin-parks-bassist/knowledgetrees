@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:03:36+11:00"
+revised_at: "2026-12-28T10:20:15+00:00"
 ---
 
 Use `kt prove` to check marked proofs. Verification is built into kt; it does
@@ -12,6 +12,11 @@ kt prove --local
 kt prove --global vivado
 kt prove --root /path/to/approved/.knowledge --no-stamp
 ```
+
+`kt prove --root docs` and `knowledgetrees.prove(root="docs")` resolve a
+known label before trying a directory. Use `./docs` or an absolute path for a
+same-named directory. An invalid root produces an input error even without
+`--verbose`; it does not indicate a failed predicate.
 
 Before installation, use `tools/kt prove` from the checkout. Root access checks
 apply before proof execution, including restrictions on registered nested trees.

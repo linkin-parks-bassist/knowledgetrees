@@ -2350,7 +2350,7 @@ combine_done:
             props_add(properties, "scope", prop_enum_desc(
                 SCOPE_VALUES, 2, "Default: every accessible root")) != 0 ||
             props_add(properties, "root", prop_string_desc(
-                "One approved knowledge-root directory; mutually exclusive with scope")) != 0)
+                "One approved root label or directory; mutually exclusive with scope")) != 0)
         goto fail;
     {
         kt_json_t *tokens = prop_array();
@@ -2369,7 +2369,7 @@ combine_done:
             goto fail;
     }
     if (props_add(properties, "timeout", prop_number_desc(
-            0.0, 300.0, "Maximum seconds for each proof (CLI default: 10)")) != 0 ||
+            0.0, 300.0, "Maximum seconds for each proof (default: 30)")) != 0 ||
             props_add(properties, "verbose", prop_bool()) != 0 ||
             props_add(properties, "stamp", prop_bool()) != 0)
         goto fail;

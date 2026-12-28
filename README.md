@@ -282,6 +282,10 @@ concrete assertions, not policy, plans, instructions, or opinions. Repository
 behavior can be backed by focused regression tests. Proof execution does not
 certify unproved prose, agreement between leaves, or adequate coverage.
 
+Use `kt prove --root docs` or `knowledgetrees.prove(root="docs")` to check
+one approved tree. A root label wins over a same-named directory, so use
+`./docs` or an absolute path to select the directory explicitly.
+
 `kt prove --timeout 5` gives each proof five seconds (default: 30). The
 deadline covers both process exit and output collection, even when a command
 redirects both streams or a background process inherits a pipe. A timeout

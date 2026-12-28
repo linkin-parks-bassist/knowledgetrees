@@ -45,6 +45,18 @@ with tempfile.TemporaryDirectory(prefix="proof-duplicate-test-") as temporary:
     assert result.returncode == 2 and "select its .knowledge" in result.stderr, result
     assert readme.read_text() == "Repository documentation.\n"
     assert (project / "runs").read_text() == "ok\n"
+    # Labels select the registered tree, even with a same-named directory.
+    (caller / "tree").mkdir()
+    result = subprocess.run([*COMMAND, "--root", "tree", "--no-stamp"], cwd=caller,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 0 and (project / "runs").read_text() == "ok\nok\n", result
+    result = subprocess.run([*COMMAND, "--root", "./tree"], cwd=caller,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 3 and str(caller / "tree") in result.stderr, result
+    result = subprocess.run([*COMMAND, "--root", "no-such-tree"], cwd=caller,
+                            env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and "no-such-tree" in result.stderr, result
+    assert not result.stdout and (project / "runs").read_text() == "ok\nok\n"
 
 with tempfile.TemporaryDirectory(prefix="proof-shell-test-") as temporary:
     root = Path(temporary) / ".knowledge"

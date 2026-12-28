@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T06:07:11+00:00"
+revised_at: "2026-12-28T10:20:15+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -88,7 +88,8 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   or `global`. It cannot substitute for registration/access. An absolute leaf filename has no colon.
 - Proofs and leaf state: bare `kt prove` checks every accessible root. `kt prove --local` checks
   only the exact current-directory `.knowledge`; `kt prove --global` checks only
-  global knowledge; `--root ROOT` selects another exact accessible tree. Exit 0
+  global knowledge; `--root ROOT` selects an accessible tree by label or directory.
+  Labels take precedence, so use `./NAME` to specify a same-named directory. Exit 0
   means no selected leaf is brown; `--verbose` supplies diagnostics. Optional filters are separate
   semantic components, e.g. `kt prove --root .knowledge --no-stamp how to use`;
   the default report shows state totals, brown addresses, proof cwd and a bounded stderr tail for each failing command.

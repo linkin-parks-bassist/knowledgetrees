@@ -4990,23 +4990,24 @@ int kt_cmd_prove_streams(const kt_prove_request *request, kt_strbuf *out,
             root = kt_global_knowledge_root();
             label = "global";
         } else {
-            if (request->root == NULL) {
+            const char *alias;
+            if (request->root == NULL || !request->root[0]) {
                 result = failf(diagnostics, KT_EXIT_ERROR,
                                "select an accessible proof root");
                 goto done;
             }
-            root = kt_resolve_path(request->root, NULL);
+            alias = context_alias(&context, request->root);
+            root = kt_resolve_path(alias != NULL ? alias : request->root, NULL);
         }
         if (root == NULL) {
             result = failf(diagnostics, KT_EXIT_ERROR, "out of memory");
             goto done;
         }
         if (!kt_path_is_dir(root)) {
-            if (request->verbose)
-                (void)kt_strbuf_appendf(out,
-                    "ERROR knowledge root is not a directory: %s\n", root);
+            result = failf(diagnostics, KT_EXIT_ERROR,
+                "kt: knowledge root is not a directory: %s (use a root label or directory)",
+                root);
             free(root);
-            result = KT_EXIT_FAIL;
             goto done;
         }
         if (kt_require_root(root, label, &root_error) != 0) {
