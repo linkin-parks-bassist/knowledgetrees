@@ -173,6 +173,34 @@ def main():
 
         assert run("how", "to", "add", "knowledge", "leaves", "--pretty") == run("how", "to", "add", "knowledge", "leaves")
 
+        # Question lookup selects its tree before walking, exactly like find and grep.
+        local_leaves_text = (local / leaf).read_text()
+        assert run("how to add knowledge leaves") == local_leaves_text
+        assert run("how to add knowledge leaves", "--local") == local_leaves_text
+        assert run("how to add knowledge leaves", "--global") == content
+        assert run("how to add knowledge leaves", "--root", str(global_root)) == content
+        assert run("how to do the thing", "--local") == captured.read_text()
+        scoped_miss = run("how to do the thing", "--global", expected=1)
+        assert "local:" not in scoped_miss, "a scoped miss says nothing about other roots"
+        scoped_listing = run("how to _", "--global")
+        assert "global:" in scoped_listing and "local:" not in scoped_listing
+        assert "select only one of" in subprocess.run(
+            [str(SCRIPT), "how to add knowledge leaves", "--local", "--global"],
+            cwd=project, env=env, text=True,
+            capture_output=True).stderr
+        bad_root = subprocess.run([str(SCRIPT), "how to add knowledge leaves",
+                                   "--root", "nope"], cwd=project, env=env,
+                                  text=True, capture_output=True)
+        assert bad_root.returncode == 2 and not bad_root.stdout, bad_root.stdout
+        scoped_run = subprocess.run([str(SCRIPT), "how to add knowledge leaves", "--root",
+                                     str(global_root)], cwd=project, env=env,
+                                    text=True, capture_output=True)
+        assert scoped_run.returncode == 0 \
+            and "unrecognized arguments" not in scoped_run.stderr, scoped_run.stderr
+        lookup_help = run("help", "lookup")
+        assert "[--local | --global | --root ROOT]" in lookup_help
+        assert run("question", "-h") == lookup_help == run("ask", "--help")
+
         batch = [local / f"ranktest{i}.md" for i in range(5)]
         for path in batch:
             path.write_text("fennelmarker basilmarker")

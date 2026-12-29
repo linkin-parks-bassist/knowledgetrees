@@ -1952,7 +1952,11 @@ static kt_json_t *build_tools(void)
     properties = kt_json_object();
     if (properties == NULL ||
             props_add(properties, "question", prop_string_desc(
-                "e.g. how to expose structured knowledge-tree edits")) != 0)
+                "e.g. how to expose structured knowledge-tree edits")) != 0 ||
+            props_add(properties, "scope", prop_enum_desc(
+                SCOPE_VALUES, 2, "Restrict lookup to local or global")) != 0 ||
+            props_add(properties, "root", prop_string_desc(
+                "One approved root label or absolute path; mutually exclusive with scope")) != 0)
         goto fail;
     {
         static const char *const req[] = { "question" };
@@ -1963,7 +1967,9 @@ static kt_json_t *build_tools(void)
                 "A question that does not start with one of those words is treated as ranked keyword search, the same as "
                 "knowledgetrees.find, and says so. An exact hit is always the complete leaf answer plus its Revision hash; "
                 "ranked excerpts are selectors, not "
-                "partial reads. `how to _` lists a branch. A miss is not proof of absence; retry other terms.",
+                "partial reads. `how to _` lists a branch. Restrict the search to one approved tree with scope or root; "
+                "selection happens before walking, so a scoped miss says nothing about other trees. "
+                "A miss is not proof of absence; retry other terms.",
                 properties, req, 1, 1, 0, 0)) != 0)
             goto fail;
     }
@@ -3386,12 +3392,16 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
 {
     kt_strvec terms = KT_STRVEC_INIT;
     kt_strbuf joined = KT_STRBUF_INIT;
+    const char *scope = NULL;
+    char *root = NULL;
     size_t index;
     int status;
     int result = -1;
 
     if (words_arg(arguments, "question", &terms, error) != 0)
         return -1;
+    if (root_scope_arg(arguments, &scope, &root, error) != 0)
+        goto done;
     for (index = 0; index < terms.len; index++) {
         if (index > 0 && kt_strbuf_append_char(&joined, ' ') != 0)
             goto nomem;
@@ -3408,7 +3418,19 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
         if (find_arguments == NULL ||
                 !kt_json_object_set(find_arguments, "terms",
                                     kt_json_string(joined.data)) ||
-                tool_find(find_arguments, &found, error) != 0) {
+                (scope != NULL &&
+                 !kt_json_object_set(find_arguments, "scope",
+                                     kt_json_string(scope))) ||
+                (root != NULL &&
+                 !kt_json_object_set(find_arguments, "root",
+                                     kt_json_string(root)))) {
+            if (find_arguments != NULL)
+                kt_json_free(find_arguments);
+            outcome_free(&found);
+            fail(error, "out of memory");
+            goto done;
+        }
+        if (tool_find(find_arguments, &found, error) != 0) {
             kt_json_free(find_arguments);
             outcome_free(&found);
             goto done;
@@ -3465,7 +3487,10 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
         char *exact = NULL;
 
         kt_find_page page = {0};
-        status = kt_cmd_lookup(&options, &terms, KT_SEARCH_LIMIT,
+        status = kt_cmd_lookup(&options,
+                               scope != NULL && strcmp(scope, "local") == 0,
+                               scope != NULL && strcmp(scope, "global") == 0,
+                               root, &terms, KT_SEARCH_LIMIT,
                                KT_SEARCH_COVERAGE, &page, &out, &err,
                                &api_error);
         if (status == 0 && err.data != NULL) {
@@ -3552,6 +3577,7 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
 nomem:
     fail(error, "out of memory");
 done:
+    free(root);
     kt_strvec_free(&terms);
     kt_strbuf_free(&joined);
     return result;

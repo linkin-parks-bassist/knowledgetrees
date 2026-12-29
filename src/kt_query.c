@@ -3286,7 +3286,8 @@ fail:
     return NULL;
 }
 
-int kt_cmd_lookup(const kt_query_options_t *options, const kt_strvec *question,
+int kt_cmd_lookup(const kt_query_options_t *options, int local, int global,
+                  const char *root_value, const kt_strvec *question,
                   int limit, double min_coverage, kt_find_page *page,
                   kt_strbuf *out,
                   kt_strbuf *err, char **error)
@@ -3339,11 +3340,11 @@ int kt_cmd_lookup(const kt_query_options_t *options, const kt_strvec *question,
         kt_strvec_free(&components);
         return KT_QUERY_ERROR;
     }
-    if (session_allowed_roots(&session, &allowed, error) != 0)
-        goto done;
-    if (allowed.count == 0) {
-        query_error(error, "kt: no accessible knowledge roots");
-        status = KT_QUERY_ACCESS;
+    status = select_leaf_roots(&session, local, global, root_value, &allowed,
+                               error);
+    if (status != 0) {
+        if (status != KT_QUERY_ACCESS)
+            status = KT_QUERY_ERROR;
         goto done;
     }
 
@@ -3672,7 +3673,7 @@ done:
 }
 
 /* ------------------------------------------------------------------ */
-/* Root selection shared by find, grep, status and audit               */
+/* Root selection shared by find, grep, lookup, status and audit       */
 /* ------------------------------------------------------------------ */
 
 /* Returns 0, KT_QUERY_ACCESS, or -1 with *error set. */

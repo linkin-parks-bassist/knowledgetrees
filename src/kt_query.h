@@ -122,10 +122,14 @@ int kt_cmd_grep(const kt_query_options_t *options, int local, int global,
 /*
  * `kt how to ...` / `kt where is ...`: walk question words through the tree,
  * try the full-sentence path first, then fall back to find on the nearest
- * relevant branch.  question is the raw argument list.  stderr receives the
- * exact-match notice and revision line, matching the reference.
+ * relevant branch.  question is the raw argument list.  local, global and
+ * root_value select one tree exactly as they do for find and grep; selection
+ * happens before walking, so a scoped lookup never reads another root.
+ * stderr receives the exact-match notice and revision line, matching the
+ * reference.
  */
-int kt_cmd_lookup(const kt_query_options_t *options, const kt_strvec *question,
+int kt_cmd_lookup(const kt_query_options_t *options, int local, int global,
+                  const char *root_value, const kt_strvec *question,
                   int limit, double min_coverage, kt_find_page *page,
                   kt_strbuf *out,
                   kt_strbuf *err, char **error);

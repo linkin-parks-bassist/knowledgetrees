@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T06:07:11+00:00"
+revised_at: "2026-12-29T15:43:39+00:00"
 name: "knowledgetrees-lookup"
 description: "Use for new questions and failed probes: query kt first, read checked answers, determine whether missed leaves exist, and reconcile the frontier before continuing."
 ---
@@ -27,6 +27,9 @@ architecture answer; smallness and source visibility are not exemptions.
    kt consumes matching directory words; at the first mismatch it searches only
    that branch using the remaining words. If best keyword coverage is below its
    threshold it climbs one parent and retries; it does not start with whole-tree search.
+   Restrict the search to one tree when the question is clearly project-scoped or
+   host-scoped: `scope`/`root` in MCP, `--local`, `--global` or `--root ROOT` in the
+   shell; selection happens before any walking.
    An exact leaf hit returns the full leaf, not a ranked excerpt. `how to _`
    lists the prefix branch. Matching is lexical/content-based, not a semantic model;
    scores and widening thresholds are heuristics, not evidence of correctness.

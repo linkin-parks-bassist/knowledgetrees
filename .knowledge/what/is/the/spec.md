@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T06:06:26+00:00"
+revised_at: "2026-12-29T15:43:06+00:00"
 ---
 
 The public system ships `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty. Public content contains no private host, customer, or owner-identifying material.
@@ -27,7 +27,7 @@ Every mutation honors canonical root identity, access policy, revision locking, 
 
 ## MCP and access
 
-The C11 CLI and 23-tool MCP server share one core with budgeted `refs` expansion. Whole reads, exact lookups, stored-source operations and move/remove/combine must satisfy [[what/is/required/of/leaf/inlining.md]]. Read/access and init/register return structured content; CLI `--json` emits one document. CLI and MCP rewrites set/clear expiry and verifiability. `find`/`grep` scope before ranking/limits. Grep pages matching lines or files by offset, marking each selected hit once despite overlapping context. `find` controls coverage and pages by offset after ranking, preserving absolute ranks and query-wide adequacy. Use highly specific queries. `find` and ranked lookup default to three results and 80% meaningful-term coverage. CLI find JSON and ranked MCP responses report offset, found, printed, query-wide adequate count and whether later rows remain (`truncated`). The CLI prints plain output without prompts, pagers or terminal effects. Proof exposes timeout and verbosity.
+The C11 CLI and 23-tool MCP server share one core with budgeted `refs` expansion. Whole reads, exact lookups, stored-source operations and move/remove/combine must satisfy [[what/is/required/of/leaf/inlining.md]]. Read/access and init/register return structured content; CLI `--json` emits one document. CLI and MCP rewrites set/clear expiry and verifiability. `find`, `grep` and question lookup scope before walking, ranking, or limits. Grep pages matching lines or files by offset, marking each selected hit once despite overlapping context. `find` controls coverage and pages by offset after ranking, preserving absolute ranks and query-wide adequacy. Use highly specific queries. `find` and ranked lookup default to three results and 80% meaningful-term coverage. CLI find JSON and ranked MCP responses report offset, found, printed, query-wide adequate count and whether later rows remain (`truncated`). The CLI prints plain output without prompts, pagers or terminal effects. Proof exposes timeout and verbosity.
 
 ![[how/to/control/knowledge/root/access.md]]
 

@@ -105,6 +105,7 @@ def main():
         assert set(listed["init"]["inputSchema"]["properties"]) == {"orientation", "project"}
         assert not listed["register"]["annotations"]["destructiveHint"] and not listed["register"]["annotations"]["readOnlyHint"]
         assert set(listed["read"]["inputSchema"]["properties"]) == {"address", "raw", "refs", "refs_budget"}, "whole reads select only source/rendering and reference expansion"
+        assert set(listed["lookup"]["inputSchema"]["properties"]) == {"question", "scope", "root"}, "lookup scopes like find and grep"
         assert "instructions" in initialized["result"] and "knowledgetrees.access_request" in initialized["result"]["instructions"]
         assert "knowledgetrees.renew" in initialized["result"]["instructions"] and "shell" in initialized["result"]["instructions"]
         assert "priority-one incident" in initialized["result"]["instructions"]
@@ -337,6 +338,23 @@ def main():
         assert error and "must not start" in text
         error, text = tool("lookup", question="Whole new body")
         assert not error and "ranked keyword search" in text and address in text, text
+        # Question lookup selects its tree before walking, exactly like find and grep.
+        error, text = tool("lookup", question="how to use knowledgetrees", scope="global")
+        assert not error and text.startswith("[global:how/to/use/knowledgetrees.md]") \
+            and "Canonical procedure fixture." in text, text
+        error, text = tool("lookup", question="how to use knowledgetrees", scope="local")
+        assert "global:" not in text, "a scoped miss says nothing about other roots"
+        error, text = tool("lookup", question="what is the fixture", scope="global")
+        assert "Whole new body." not in text and address not in text, text
+        error, text = tool("lookup", question="what is the fixture", root=str(global_root))
+        assert "Whole new body." not in text and address not in text, text
+        error, text = tool("lookup", question="what is the fixture",
+                           scope="local", root=str(global_root))
+        assert error and "either scope or root" in text, text
+        error, text = tool("lookup", question="what is the fixture", scope="vault")
+        assert error and "scope must be local or global" in text, text
+        error, text = tool("lookup", question="Whole new body", scope="global")
+        assert not error and "no_matches" in text and address not in text, text
         error, text = tool("read", path=address)
         assert error and "unknown argument(s)" in text and "address" in text, text
         error, text = tool("rewrite", address=address, answer="Stale.")

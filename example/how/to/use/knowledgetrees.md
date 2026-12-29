@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T06:07:11+00:00"
+revised_at: "2026-12-29T15:43:39+00:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
@@ -49,7 +49,7 @@ A brown leaf or failed proof check is an incident that stops all work except rec
 
 ## Retrieve and maintain
 
-For every new question, use kt first unless checked knowledge is already loaded. Use natural question prefixes: `where is`, `how to`, `when to`, `what is`, `why is`/`why does`, `does`, and `is`. `knowledgetrees.lookup` walks such a question; a phrase that does not begin with one of those words is ranked keyword search (the same as `knowledgetrees.find`) and says so. Use `knowledgetrees.find` directly for bare terms. Choose specific keywords and scope; ranked searches default to three results and 80% coverage. Tool calls take their declared argument names: `read`, `rewrite`, `renew`, `rm`, and `undo` take a root-qualified `address` returned by kt, never a filesystem path. Unknown or missing arguments are rejected with the accepted names instead of being guessed. A miss is not proof of absence: retry useful terms and inspect plausible paths. Read an existing owner or establish that none exists. Investigate and establish an absent answer before the next unrelated tool call or completion; record unresolved answers with their blocker and next check. Never create a duplicate owner.
+For every new question, use kt first unless checked knowledge is already loaded. Use natural question prefixes: `where is`, `how to`, `when to`, `what is`, `why is`/`why does`, `does`, and `is`. `knowledgetrees.lookup` walks such a question; a phrase that does not begin with one of those words is ranked keyword search (the same as `knowledgetrees.find`) and says so. Use `knowledgetrees.find` directly for bare terms. `lookup`, `find` and `grep` accept `scope` or `root` to restrict the search to one tree before walking or ranking. Choose specific keywords and scope; ranked searches default to three results and 80% coverage. Tool calls take their declared argument names: `read`, `rewrite`, `renew`, `rm`, and `undo` take a root-qualified `address` returned by kt, never a filesystem path. Unknown or missing arguments are rejected with the accepted names instead of being guessed. A miss is not proof of absence: retry useful terms and inspect plausible paths. Read an existing owner or establish that none exists. Investigate and establish an absent answer before the next unrelated tool call or completion; record unresolved answers with their blocker and next check. Never create a duplicate owner.
 
 Check relevant proofs before consequential reliance. `knowledgetrees.prove` writes `status: green|yellow|brown` in front matter (its `stamp` option; `kt prove --no-stamp` is read-only), and only ever lowers it: a passed expiry makes a leaf yellow, a failed proof or falsification makes it brown. Green permits reliance only after you check relevant evidence and scope; the color alone is not evidence of current truth. Yellow requires re-verification before use: review the whole answer, then `knowledgetrees.renew`. Brown is falsified or proof-broken and triggers the mandatory report, diagnosis, remediation, and re-check protocol above. Adding or editing a leaf keeps its status. Add optional expiry metadata to facts liable to change. `revised_at` records the last content change; `knowledgetrees.renew` (shell: `kt renew ADDRESS HASH`) is the only manual way up: it records `checked_at`, re-runs the leaf's own proofs, and leaves it green.
 
@@ -64,7 +64,7 @@ A leaf can state testable facts about repository code and attach `Proof:` comman
 MCP tool signatures (exact object keys; `?` = optional; each has a shell fallback in `how/to/use/kt.md`):
 
 - `knowledgetrees.info()` | `knowledgetrees.roots()` | `knowledgetrees.dict({roots?})`
-- `knowledgetrees.lookup({question})` — natural question (`how to`/`where is`/`what is`/...)
+- `knowledgetrees.lookup({question, scope?, root?})` — natural question (`how to`/`where is`/`what is`/...)
 - `knowledgetrees.find({terms, scope?, root?, offset?, limit?, min_coverage?})` — rank keywords within the selected roots. Pass the reported next offset for more results.
 - `knowledgetrees.grep({pattern, scope?, root?, regex?, ignore_case?, files_only?, context?, limit?, offset?})` — exact/regex search. Pass the reported next offset for more matches. Both searches accept `scope` (local/global) or `root` (label/absolute path)
 - `knowledgetrees.read({address, raw?, refs?, refs_budget?})` — root-qualified address, e.g. `local:what/is/the/plan.md`

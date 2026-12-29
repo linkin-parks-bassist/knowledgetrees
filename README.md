@@ -165,7 +165,8 @@ harness adds its own server prefix, such as `mcp__knowledgetrees__read` or
 `knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` can target an approved root
 directly. `knowledgetrees.lookup` walks a question that starts with `how`, `where`,
 `when`, `what`, `why`, `who`, `which`, `does`, or `is`; any other phrase is ranked
-keyword search, like `knowledgetrees.find`, and says so. Leaves are addressed by the
+keyword search, like `knowledgetrees.find`, and says so. Like `find` and `grep`,
+`lookup` takes `scope` or `root` to search one approved tree. Leaves are addressed by the
 root-qualified `address` that kt returns, not by filesystem path, and calls are
 checked against the advertised schema so unknown or missing argument names are
 named back. Useful discovery, inspection, and access results include structured
@@ -199,10 +200,13 @@ each hit on the page once, even when adjacent lines match. For `--json`, advance
 by `printed` while `offset + printed < found`. Each call searches the current
 tree, so restart from zero if the tree changes.
 
-To keep unrelated trees from using up the result limit, scope either search
-before ranking or counting matches. For example, `kt find --local "release date"`
+To keep unrelated trees from using up the result limit, scope the search before
+walking, ranking, or counting matches. For example, `kt find --local "release date"`
 ranks only project answers, while `kt grep --global "release date"` looks for
-that exact phrase in your global tree. Both accept `--root LABEL_OR_ABSOLUTE_PATH`.
+that exact phrase in your global tree. A question lookup takes the same selectors:
+`kt how to release the version --global` walks only the global tree, so its miss
+says nothing about the project tree. All three accept
+`--root LABEL_OR_ABSOLUTE_PATH`.
 In MCP, pass `scope: "local"` or `scope: "global"`, or use `root` for a label
 or absolute path. An explicit selection never falls back to other trees.
 
@@ -487,7 +491,9 @@ kt audit --local
 
 Whole reads and exact question hits print the complete leaf on stdout and its
 `Revision: HASH` on stderr. `--lean` hides metadata; `--pretty` expands search
-presentation. `kt help` lists commands and `kt help COMMAND` (or
+presentation. A question lookup, `find`, and `grep` each accept `--local`,
+`--global` or `--root ROOT` to search one tree before walking or ranking.
+`kt help` lists commands and `kt help COMMAND` (or
 `kt COMMAND --help`) describes a command's options. `--` ends option parsing, so
 option-like values after it are literal (for example `kt grep -- --help`).
 Ranked excerpts are selectors only. Search is lexical, and empty

@@ -449,6 +449,15 @@ static const command_help COMMAND_HELP[] = {
       "  --json                emit summary, offset, found, printed and results\n"
       "  --browse              list every leaf in the selected branches\n"
       "  --branch LABEL        label used in the summary line\n" },
+    { "lookup",
+      "usage: kt QUESTION [-h] [--limit LIMIT] [--min-coverage COVERAGE]\n"
+      "               [--local | --global | --root ROOT]",
+      "walk a natural question to its answer (kt how to ..., kt where is ...)",
+      "  QUESTION              words after a question word; end with _ to list a branch\n"
+      "  --limit LIMIT         maximum ranked results (default 3)\n"
+      "  --min-coverage N      minimum keyword coverage (default 0.8)\n"
+      "  --local, --global     search only the local or global tree\n"
+      "  --root ROOT           search one accessible tree by label or absolute path\n" },
     { "open",
       "usage: kt open [-h] [--raw] [--json] [--refs DEPTH]\n"
       "               [--refs-budget BYTES] path",
@@ -1211,13 +1220,15 @@ static int cmd_lookup(int argc, char **argv, int start)
     kt_strbuf out = KT_STRBUF_INIT;
     kt_strbuf err = KT_STRBUF_INIT;
     char *error = NULL;
+    const char *root = NULL;
+    int local = 0, global = 0;
     int limit = KT_SEARCH_LIMIT;
     double minimum = KT_SEARCH_COVERAGE;
     int status;
     int index;
 
     if (contains_help(argc, argv, start))
-        return print_command_help("find");
+        return print_command_help("lookup");
     for (index = start; index < argc; index++) {
         const char *argument = argv[index];
         const char *value = NULL;
@@ -1252,6 +1263,21 @@ static int cmd_lookup(int argc, char **argv, int start)
             }
             continue;
         }
+        matched = need_value(argument, "--root", argc, argv, &index, &value);
+        if (matched == -1)
+            goto fail;
+        if (matched == 1) {
+            root = value;
+            continue;
+        }
+        if (strcmp(argument, "--local") == 0) {
+            local = 1;
+            continue;
+        }
+        if (strcmp(argument, "--global") == 0) {
+            global = 1;
+            continue;
+        }
         if (argument[0] == '-' && argument[1] != '\0') {
             fail_message("unrecognized arguments: %s", argument);
             goto fail;
@@ -1260,8 +1286,8 @@ static int cmd_lookup(int argc, char **argv, int start)
             goto out_of_memory;
     }
     query_options_init(&options);
-    status = kt_cmd_lookup(&options, &question, limit, minimum, NULL, &out, &err,
-                           &error);
+    status = kt_cmd_lookup(&options, local, global, root, &question, limit,
+                           minimum, NULL, &out, &err, &error);
     flush_buffer(stdout, &out);
     flush_buffer(stderr, &err);
     report_query_error(status, error);
@@ -3160,9 +3186,8 @@ static int cmd_help(int argc, char **argv, int start)
     }
     if (strcmp(target, "read") == 0)
         target = "open";
-    else if (strcmp(target, "lookup") == 0 ||
-             strcmp(target, "question") == 0 || strcmp(target, "ask") == 0)
-        target = "find";
+    else if (strcmp(target, "question") == 0 || strcmp(target, "ask") == 0)
+        target = "lookup";
     help = find_command_help(target);
     if (help != NULL)
         return print_command_help(help->name);
