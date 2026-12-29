@@ -411,7 +411,9 @@ orientations.
 
 Use returned root-qualified addresses: `local:PATH`, `global:PATH`, or a full
 canonical root directory followed by `:PATH`. `project:` and registered names
-remain input aliases. Registration does not grant access. `allow-on-demand`
+remain input aliases. Registration does not grant access; registering a known
+path under a new name renames its registration and keeps its policy.
+`allow-on-demand`
 permits qualified reads and scoped `find` and `grep` while excluding that root from default
 lookup, find, dictionary, and grep results. Wider roots default to
 `ask`; ordinary restricted roots withhold leaf content. `force-private` also

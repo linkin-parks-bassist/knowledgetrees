@@ -284,8 +284,16 @@ def main():
         response = rpc("tools/call", {"name": "register",
                                       "arguments": {"name": "registered-alias", "path": str(registered)}})["result"]
         assert not response["isError"]
-        assert response["structuredContent"]["name"] == "registered"
+        # Re-registering a known path adopts the requested name, so the
+        # `registered-alias:` qualifier now addresses the root; the stored
+        # policy moves with the entry and created stays false.
+        assert response["structuredContent"]["name"] == "registered-alias"
         assert response["structuredContent"]["created"] is False
+        assert "Registered as 'registered-alias'" in response["content"][0]["text"]
+        renamed_roots = json.loads((root / "config.json").read_text())["roots"]
+        assert "registered" not in renamed_roots
+        assert renamed_roots["registered-alias"] == {
+            "path": str(registered.resolve()), "access": "ask"}
         error, text = tool("register", name="relative", path="relative/path")
         assert error and "absolute" in text
         error, text = tool("add", question="what is the global mcp fixture", answer="Global MCP fixture.",

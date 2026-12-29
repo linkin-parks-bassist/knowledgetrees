@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-26T06:07:11+00:00"
+revised_at: "2026-12-29T14:18:46+00:00"
 ---
 
 Root discovery uses only the exact current-directory tree, the known global
@@ -12,6 +12,10 @@ only ancestor orientations whose roots are accessible from that working director
 it does not add those roots to discovery.
 The private registry is ~/.knowledge/.tools/roots.json; KT_CONFIG overrides it.
 Registration saves root metadata, not approval or leaf content.
+`kt register NAME PATH` records the path under NAME as an input alias. If the
+path is already registered under another name — such as the automatic hash name
+`kt init` assigns — the registration is renamed to NAME and its stored policy
+moves with it; a name claimed by a different path is refused.
 
 ## Root identities
 

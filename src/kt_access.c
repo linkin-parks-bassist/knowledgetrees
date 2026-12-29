@@ -3174,6 +3174,68 @@ static int config_mutated(kt_access_config_t *config, char **error)
 /* Registration and root resolution                                    */
 /* ------------------------------------------------------------------ */
 
+static int root_name_reserved(const char *name)
+{
+    return strcmp(name, "local") == 0 || strcmp(name, "project") == 0 ||
+           strcmp(name, "global") == 0;
+}
+
+/*
+ * rename_registered_root(): move an existing registration key to a new
+ * name, carrying the stored policy (access and any other fields) with it.
+ * The requested name must be well-formed, unreserved, and unused by any
+ * other registered path.
+ */
+static int rename_registered_root(kt_access_config_t *config,
+                                  const char *existing, const char *name,
+                                  char **error)
+{
+    kt_json_t *roots = json_ensure_object(config->json, "roots");
+    kt_json_t *spec;
+    kt_json_t *copy;
+    char *dumped;
+    char parse_error[128];
+
+    if (roots == NULL) {
+        set_error(error, "out of memory");
+        return -1;
+    }
+    if (!root_name_valid(name) || root_name_reserved(name)) {
+        set_error(error,
+                  "choose a unique root name using lowercase words and hyphens");
+        return -1;
+    }
+    if (kt_access_config_find_root(config, name) != NULL) {
+        set_error(error,
+                  "that root name is already registered for a different path");
+        return -1;
+    }
+    spec = kt_json_object_get(roots, existing);
+    if (spec == NULL) {
+        set_error(error, "the existing root registration is unreadable");
+        return -1;
+    }
+    dumped = kt_json_stringify(spec, false);
+    if (dumped == NULL) {
+        set_error(error, "out of memory");
+        return -1;
+    }
+    copy = kt_json_parse(dumped, strlen(dumped), parse_error,
+                         sizeof(parse_error));
+    free(dumped);
+    if (copy == NULL) {
+        set_error(error, "cannot rename the root registration");
+        return -1;
+    }
+    if (!kt_json_object_set(roots, name, copy)) {
+        kt_json_free(copy);
+        set_error(error, "out of memory");
+        return -1;
+    }
+    (void)kt_json_object_del(roots, existing);
+    return 0;
+}
+
 int kt_register_root(const char *root, const char *name,
                      char **registered_name, int *created, char **error)
 {
@@ -3204,12 +3266,33 @@ int kt_register_root(const char *root, const char *name,
         char *candidate = kt_resolve_path(config.roots[i].path, NULL);
         int same = candidate != NULL && strcmp(candidate, resolved) == 0;
         free(candidate);
-        if (same) {
+        if (!same)
+            continue;
+        /* The path is already registered. Without a new name this is the
+         * idempotent no-op; with one, the requested name is adopted so a
+         * tree that `kt init` registered under an automatic hash name can
+         * gain a usable `NAME:` qualifier. The stored policy moves with
+         * the entry; only the name changes. */
+        if (name == NULL || strcmp(name, config.roots[i].name) == 0) {
             if (registered_name != NULL)
                 *registered_name = kt_strdup(config.roots[i].name);
             result = 0;
             goto done;
         }
+        if (rename_registered_root(&config, config.roots[i].name, name,
+                                   error) != 0)
+            goto done;
+        if (config_mutated(&config, error) != 0)
+            goto done;
+        if (registered_name != NULL) {
+            *registered_name = kt_strdup(name);
+            if (*registered_name == NULL) {
+                set_error(error, "out of memory");
+                goto done;
+            }
+        }
+        result = 0;
+        goto done;
     }
     if (!kt_path_is_dir(resolved)) {
         set_error(error, "register an existing knowledge-root directory");
@@ -3223,12 +3306,14 @@ int kt_register_root(const char *root, const char *name,
         set_error(error, "out of memory");
         goto done;
     }
-    if (strcmp(chosen, "local") == 0 || strcmp(chosen, "project") == 0 ||
-        strcmp(chosen, "global") == 0 ||
-        kt_access_config_find_root(&config, chosen) != NULL ||
-        !root_name_valid(chosen)) {
+    if (!root_name_valid(chosen) || root_name_reserved(chosen)) {
         set_error(error,
                   "choose a unique root name using lowercase words and hyphens");
+        goto done;
+    }
+    if (kt_access_config_find_root(&config, chosen) != NULL) {
+        set_error(error,
+                  "that root name is already registered for a different path");
         goto done;
     }
     roots = json_ensure_object(config.json, "roots");

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-28T10:20:15+00:00"
+revised_at: "2026-12-29T14:18:46+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -153,7 +153,7 @@ leaf. Preserve the established answer before the next unrelated tool call or
 completion. Add a truthful unresolved record if blocked; forbidden writes require
 a scoped handoff. Do not silently move on or create a duplicate from a lexical miss.
 
-`kt register NAME PATH` registers an existing knowledge-root directory as a private (`ask`) root under a lowercase-hyphen name; it does not grant access. `kt init` registers its new tree automatically, so separate registration is for already-existing trees. `--json` emits the actual registered name, path, policy, and created flag.
+`kt register NAME PATH` registers an existing knowledge-root directory as a private (`ask`) root under a lowercase-hyphen name; it does not grant access. `kt init` registers its new tree automatically under a generated hash name, so separate registration is for already-existing trees; registering an already-registered path under a new name renames that registration and carries its policy to the new name, while a name held by a different path is refused. `--json` emits the actual registered name, path, policy, and created flag.
 
 `kt roots` labels the exact current-directory tree local, the user-global tree global,
 and other roots by full canonical root directory path. It lists the local/global trees

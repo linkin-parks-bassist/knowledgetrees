@@ -277,10 +277,26 @@ def main():
             "path": str(registered_tree.resolve()), "access": "ask"}
         repeated, _ = as_json(
             "register", "different-name", str(registered_tree), "--json")
-        assert repeated["name"] == "json-extra"
+        # Re-registering a known path adopts the requested name so the
+        # `NAME:` qualifier works, carrying the stored policy with it.
+        assert repeated["name"] == "different-name"
         assert repeated["path"] == str(registered_tree.resolve())
         assert repeated["policy"] == "ask" and repeated["created"] is False
-        assert json.loads(config.read_text())["roots"] == roots_before
+        roots_after = json.loads(config.read_text())["roots"]
+        assert "json-extra" not in roots_after
+        assert roots_after["different-name"] == roots_before["json-extra"]
+        # The adopted name must not belong to another path, and reserved or
+        # malformed names stay refused.
+        clash = base / "clash-tree"
+        clash.mkdir()
+        # The adopted name belongs to its path and refuses another one;
+        # the renamed-away key is free for a fresh registration.
+        output = run("register", "different-name", str(clash), expected=2)
+        assert "different path" in output.stderr
+        output = run("register", "local", str(clash), expected=2)
+        assert "lowercase" in output.stderr
+        freed, _ = as_json("register", "json-extra", str(clash), "--json")
+        assert freed["name"] == "json-extra" and freed["created"] is True
         assert "--json" in run("init", "--help").stdout
         assert "--json" in run("register", "--help").stdout
 

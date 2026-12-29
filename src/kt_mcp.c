@@ -2338,7 +2338,8 @@ combine_done:
                 "register", "Register a root",
                 "Register an existing knowledge-root directory under a name with ask policy. Registration records its "
                 "location but grants no access; use knowledgetrees.access_request when another project needs to read it. "
-                "Returns the actual registered name (an already-registered path keeps its existing name), canonical path, ask policy, and created flag.",
+                "Registering an already-registered path under a new name renames that registration and carries its policy to the new name. "
+                "Returns the actual registered name, canonical path, ask policy, and created flag.",
                 properties, req, 2, 0, 0, 1)) != 0)
             goto fail;
     }
@@ -4924,11 +4925,22 @@ static int tool_register(kt_json_t *arguments, tool_outcome *outcome,
         }
         goto done;
     }
-    outcome->text = kt_strdup(
-        "Registered with ask policy; no cross-project access was granted.");
-    if (outcome->text == NULL) {
-        fail(error, "out of memory");
-        goto done;
+    {
+        /* Report the effective name: a re-registration under a new name
+         * renames the existing registration, so the caller needs the name
+         * that now addresses this root. */
+        const char *effective = registered != NULL ? registered : name;
+        kt_strbuf text = KT_STRBUF_INIT;
+        if (kt_strbuf_appendf(
+                &text,
+                "Registered as '%s' with ask policy; no cross-project "
+                "access was granted.",
+                effective != NULL ? effective : "") != 0) {
+            kt_strbuf_free(&text);
+            fail(error, "out of memory");
+            goto done;
+        }
+        outcome->text = text.data;
     }
     resolved = kt_resolve_path(expanded, NULL);
     outcome->structured = kt_json_object();

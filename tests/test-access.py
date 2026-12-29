@@ -177,6 +177,34 @@ def main():
                 decision("restricted-child", "allow", "all")
                 decision(str(project / ".knowledge"), "deny", "all")
                 run("open", str(child / "hidden.md"), expected=3)
+                # A chosen name replaces the automatic hash name that init
+                # registered, so the documented `NAME:` qualifier works and
+                # the stored policy moves with the entry.
+                named = base / "named-tree"
+                named.mkdir()
+                run("init", "Named tree orientation.", cwd=named)
+                registry = json.loads(config.read_text())
+                auto = next(name for name, spec in registry["roots"].items()
+                            if spec.get("path") == str(named / ".knowledge"))
+                assert auto.startswith("root-")
+                decision(auto, "allow", "all")
+                assert run("register", "named", str(named / ".knowledge")).strip() == ""
+                registry = json.loads(config.read_text())
+                assert "named" in registry["roots"] and auto not in registry["roots"]
+                assert registry["roots"]["named"]["access"] == "allow"
+                assert "Named tree orientation." in run("open", "named:where/am/i.md", cwd=other)
+                # Re-registering with the same name is a silent no-op.
+                assert run("register", "named", str(named / ".knowledge")).strip() == ""
+                assert json.loads(config.read_text())["roots"]["named"]["access"] == "allow"
+                # A name held by another path is refused with a clear reason;
+                # reserved and malformed names too.
+                second = base / "second-tree"
+                (second / ".knowledge").mkdir(parents=True)
+                assert "different path" in run("register", "named", str(second / ".knowledge"), expected=2)
+                assert "lowercase" in run("register", "global", str(second / ".knowledge"), expected=2)
+                assert "lowercase" in run("register", "Bad Name", str(second / ".knowledge"), expected=2)
+                assert run("register", "second", str(second / ".knowledge")).strip() == ""
+                assert json.loads(config.read_text())["roots"]["second"]["access"] == "ask"
                 # Malformed policy fails closed and never emits knowledge.
                 config.write_text('{"roots":{"global":{"access":"oops"}}}')
                 assert "confidential payload" not in run("find", "secretneedle", expected=2)
