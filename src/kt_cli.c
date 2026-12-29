@@ -631,7 +631,7 @@ static const command_help COMMAND_HELP[] = {
       "  -v, --verbose         print selected leaves, proof results, errors, and summary\n"
       "  --json                emit machine-readable output\n" },
     { "undo",
-      "usage: kt undo [-h] [--revision HASH] [--before FILE] [--dry-run] [--json]\n"
+      "usage: kt undo [-h] [--revision HASH] --before FILE [--dry-run] [--json]\n"
       "               address",
       "restore a caller-recorded previous answer body",
       "  address               existing leaf address\n"
@@ -1977,7 +1977,7 @@ static int cmd_undo(int argc, char **argv, int start)
     }
     request.path = positional.items[0];
     request.hash = revision;
-    request.before = have_before ? before.data : NULL;
+    request.before = have_before ? (before.data ? before.data : "") : NULL;
     result = kt_cmd_undo(&request, &out);
     kt_strvec_free(&positional);
     kt_strbuf_free(&before);

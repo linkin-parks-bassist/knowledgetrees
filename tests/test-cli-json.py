@@ -129,6 +129,11 @@ def main():
         assert renewed["revision"] == digest(leaf)
         assert renewed["checked_at"] in leaf.read_text()
 
+        missing = run("undo", "local:what/is/json/dry.md", expected=2)
+        assert "--before FILE" in missing.stderr and "stdin" in missing.stderr
+        assert "server session" not in missing.stderr and digest(leaf) == renewed["revision"]
+        empty = run("undo", "local:what/is/json/dry.md", "--before", "-", content="", expected=2)
+        assert "nonempty" in empty.stderr and digest(leaf) == renewed["revision"]
         undo_preview, _ = as_json(
             "undo", "local:what/is/json/dry.md", "--before", "-",
             "--dry-run", "--json", content="Dry body.\n")

@@ -35,6 +35,22 @@ def main():
             assert result.returncode == expected, (arguments, result.returncode, result.stdout, result.stderr)
             return result.stdout
 
+        empty = base / "empty"
+        empty.mkdir()
+        kt("register", "empty-tree", str(empty))
+        kt("status", "--root", "empty-tree", expected=3)
+        kt("access", "empty-tree", "allow", "--scope", "project", "--confirm")
+        for selector in ("empty-tree", str(empty)):
+            text = kt("status", "--root", selector)
+            assert "No readable nonempty leaves" in text and "green=0 yellow=0 brown=0" in text
+            assert json.loads(kt("status", "--root", selector, "--json")) == {
+                "counts": {"green": 0, "yellow": 0, "brown": 0}, "leaves": []}
+        unknown = subprocess.run([KT, "status", "--root", "missing-tree"], cwd=project,
+                                 env=env, capture_output=True, text=True)
+        assert unknown.returncode == 2 and "unknown root label" in unknown.stderr
+        (empty / "first.md").write_text("First answer.\n")
+        assert kt("status", "--root", "empty-tree") == "green=1 yellow=0 brown=0\n"
+        (empty / "first.md").unlink()
         kt("add", "how to bake bread", "Mix a.b flour.\nProof the dough.\nBake at 220C.\nCool. A.B done.\n")
         kt("add", "what is the sauce", "Tomato.\n", "--global")
 

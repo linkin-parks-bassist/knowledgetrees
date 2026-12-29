@@ -4020,6 +4020,11 @@ int kt_cmd_status(const kt_query_options_t *options, int local, int global,
                 goto done;
             }
         }
+        if (!counts[0] && !counts[1] && !counts[2] &&
+                kt_strbuf_append(out, "No readable nonempty leaves in the selected scope.\n") != 0) {
+            query_error(error, "kt: out of memory");
+            goto done;
+        }
         if (kt_strbuf_appendf(out, "green=%zu yellow=%zu brown=%zu\n",
                               counts[0], counts[1], counts[2]) != 0) {
             query_error(error, "kt: out of memory");

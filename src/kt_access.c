@@ -3385,7 +3385,7 @@ int kt_resolve_access_root(const kt_access_config_t *config, const char *value,
     }
     if (!expanded_absolute(value)) {
         set_error(error,
-                  "select a discovered root label or an absolute knowledge-root path");
+                  "unknown root label in this registry; check kt roots or supply an absolute knowledge-root path");
         goto fail;
     }
     char *resolved = kt_resolve_path(value, NULL);

@@ -5179,7 +5179,7 @@ int kt_cmd_undo(const kt_undo_request *request, kt_strbuf *out)
     }
     if (request->before == NULL) {
         return failf(out, KT_EXIT_ERROR,
-            "nothing to undo for this leaf in this server session (history is in memory, last 20 rewrites)");
+            "kt undo requires --before FILE with the previous answer body; use --before - to read it from stdin");
     }
     context_init(&context);
     if (context_load(&context, &error) != 0) {
