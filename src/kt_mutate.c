@@ -555,34 +555,6 @@ static char *label_for_path(const kt_context *context, const char *path)
     return kt_root_identity(path, NULL);
 }
 
-static int root_is_registered(const kt_context *context, const char *root)
-{
-    char *resolved;
-    size_t index;
-    int found = 0;
-
-    resolved = kt_resolve_path(root, NULL);
-    if (resolved == NULL)
-        return 0;
-    for (index = 0; index < context->config.root_count; index++) {
-        const kt_config_root_t *spec = &context->config.roots[index];
-        char *configured;
-
-        if (!spec->has_path || spec->path == NULL)
-            continue;
-        configured = kt_configured_root(spec->name, spec, NULL);
-        if (configured == NULL)
-            continue;
-        if (strcmp(configured, resolved) == 0)
-            found = 1;
-        free(configured);
-        if (found)
-            break;
-    }
-    free(resolved);
-    return found;
-}
-
 /* --------------------------------------------------------------- paths */
 
 /*
@@ -2988,17 +2960,10 @@ int kt_cmd_add(const kt_add_request *request, kt_strbuf *out)
         }
     }
 
-    if (!request->dry_run && kt_path_is_dir(root) &&
-        !root_is_registered(&context, root)) {
-        char *register_error = NULL;
-        char *registered = NULL;
-        if (kt_register_root(root, NULL, &registered, NULL, &register_error) != 0) {
-            result = fail_text(out, KT_EXIT_ERROR, register_error);
-            free(register_error);
-            free(registered);
-            goto done;
-        }
-        free(registered);
+    if (kt_path_is_dir(root) &&
+        kt_register_add_root(&context.config, root, !request->dry_run, &error) != 0) {
+        result = fail_text(out, KT_EXIT_ERROR, error);
+        goto done;
     }
     {
         char *root_error = NULL;

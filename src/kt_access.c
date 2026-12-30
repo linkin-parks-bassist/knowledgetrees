@@ -3236,10 +3236,10 @@ static int rename_registered_root(kt_access_config_t *config,
     return 0;
 }
 
-int kt_register_root(const char *root, const char *name,
-                     char **registered_name, int *created, char **error)
+static int register_in_config(kt_access_config_t *config, const char *root,
+                              const char *name, char **registered_name,
+                              int *created, bool save, char **error)
 {
-    kt_access_config_t config;
     char *resolved = NULL;
     char *chosen = NULL;
     kt_json_t *roots = NULL;
@@ -3249,8 +3249,6 @@ int kt_register_root(const char *root, const char *name,
         *registered_name = NULL;
     if (created != NULL)
         *created = 0;
-    if (kt_access_config_load(&config, error) != 0)
-        return -1;
     if (root == NULL) {
         set_error(error, "register an existing knowledge-root directory");
         goto done;
@@ -3260,10 +3258,10 @@ int kt_register_root(const char *root, const char *name,
         set_error(error, "out of memory");
         goto done;
     }
-    for (size_t i = 0; i < config.root_count; i++) {
-        if (!config.roots[i].has_path || config.roots[i].path == NULL)
+    for (size_t i = 0; i < config->root_count; i++) {
+        if (!config->roots[i].has_path || config->roots[i].path == NULL)
             continue;
-        char *candidate = kt_resolve_path(config.roots[i].path, NULL);
+        char *candidate = kt_resolve_path(config->roots[i].path, NULL);
         int same = candidate != NULL && strcmp(candidate, resolved) == 0;
         free(candidate);
         if (!same)
@@ -3273,16 +3271,16 @@ int kt_register_root(const char *root, const char *name,
          * tree that `kt init` registered under an automatic hash name can
          * gain a usable `NAME:` qualifier. The stored policy moves with
          * the entry; only the name changes. */
-        if (name == NULL || strcmp(name, config.roots[i].name) == 0) {
+        if (name == NULL || strcmp(name, config->roots[i].name) == 0) {
             if (registered_name != NULL)
-                *registered_name = kt_strdup(config.roots[i].name);
+                *registered_name = kt_strdup(config->roots[i].name);
             result = 0;
             goto done;
         }
-        if (rename_registered_root(&config, config.roots[i].name, name,
+        if (rename_registered_root(config, config->roots[i].name, name,
                                    error) != 0)
             goto done;
-        if (config_mutated(&config, error) != 0)
+        if (config_mutated(config, error) != 0)
             goto done;
         if (registered_name != NULL) {
             *registered_name = kt_strdup(name);
@@ -3311,18 +3309,19 @@ int kt_register_root(const char *root, const char *name,
                   "choose a unique root name using lowercase words and hyphens");
         goto done;
     }
-    if (kt_access_config_find_root(&config, chosen) != NULL) {
+    if (kt_access_config_find_root(config, chosen) != NULL) {
         set_error(error,
                   "that root name is already registered for a different path");
         goto done;
     }
-    roots = json_ensure_object(config.json, "roots");
+    roots = json_ensure_object(config->json, "roots");
     if (roots == NULL ||
         json_set_root_registration(roots, chosen, resolved, "ask") != 0) {
         set_error(error, "out of memory");
         goto done;
     }
-    if (config_mutated(&config, error) != 0)
+    if (kt_access_config_rebuild(config, error) != 0 ||
+        (save && kt_access_config_save(config, error) != 0))
         goto done;
     if (created != NULL)
         *created = 1;
@@ -3336,9 +3335,28 @@ int kt_register_root(const char *root, const char *name,
     result = 0;
 
 done:
-    kt_access_config_free(&config);
     free(chosen);
     free(resolved);
+    return result;
+}
+
+int kt_register_add_root(kt_access_config_t *config, const char *root,
+                         bool save, char **error)
+{
+    return register_in_config(config, root, NULL, NULL, NULL, save, error);
+}
+
+int kt_register_root(const char *root, const char *name,
+                     char **registered_name, int *created, char **error)
+{
+    kt_access_config_t config;
+    int result;
+
+    if (kt_access_config_load(&config, error) != 0)
+        return -1;
+    result = register_in_config(&config, root, name, registered_name, created,
+                                true, error);
+    kt_access_config_free(&config);
     return result;
 }
 

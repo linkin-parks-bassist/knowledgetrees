@@ -163,7 +163,10 @@ harness adds its own server prefix, such as `mcp__knowledgetrees__read` or
 | Access | `knowledgetrees.access_status`, `knowledgetrees.access_request`, `knowledgetrees.access_confirm`, `knowledgetrees.access_revoke` |
 
 `knowledgetrees.add`, `knowledgetrees.prove`, `knowledgetrees.status`, and `knowledgetrees.audit` can target an approved root
-directly. `knowledgetrees.lookup` walks a question that starts with `how`, `where`,
+directly. For an actor-authorized worktree, pass the absolute `.knowledge`
+directory as `add`'s `root`. The first call can create the leaf without a
+separate registration step. A dry run changes neither registry nor tree.
+`knowledgetrees.lookup` walks a question that starts with `how`, `where`,
 `when`, `what`, `why`, `who`, `which`, `does`, or `is`; any other phrase is ranked
 keyword search, like `knowledgetrees.find`, and says so. Like `find` and `grep`,
 `lookup` takes `scope` or `root` to search one approved tree. Leaves are addressed by the

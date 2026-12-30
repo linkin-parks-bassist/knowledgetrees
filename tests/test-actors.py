@@ -65,11 +65,44 @@ def main():
                     server.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': ident, 'method': method, 'params': params})+'\n'); server.stdin.flush()
                     return json.loads(server.stdout.readline())
                 rpc(1, 'initialize', {'clientInfo': {'name': 'coin', 'version': '1'}, 'capabilities': {}})
+                if actor:
+                    tree = projects[1] / '.knowledge'
+                    args = {'root': str(tree), 'question': 'what is first use', 'answer': 'First-call fixture.'}
+                    before = config.read_bytes()
+                    status = rpc(10, 'tools/call', {'name': 'access_status', 'arguments': {'root': str(tree)}})
+                    assert 'actor grant' in str(status), status
+                    leaf = tree / 'what/is/first/use.md'
+                    preview = rpc(11, 'tools/call', {'name': 'add', 'arguments': dict(args, dry_run=True)})['result']
+                    assert not preview['isError'] and 'Would create' in str(preview), preview
+                    assert not leaf.exists() and config.read_bytes() == before
+                    added = rpc(12, 'tools/call', {'name': 'add', 'arguments': args})['result']
+                    assert not added['isError'] and 'First-call fixture.' in leaf.read_text(), added
+                    read = rpc(13, 'tools/call', {'name': 'read', 'arguments': {
+                        'address': f'{tree}:what/is/first/use.md'}})['result']
+                    assert not read['isError'] and 'First-call fixture.' in str(read), read
+                    assert [entry['access'] for entry in json.loads(config.read_text())['roots'].values()
+                            if entry['path'] == str(tree)] == ['ask']
                 result = rpc(2, 'tools/call', {'name': 'read', 'arguments': {'address': 'vault:answer.md'}})
                 server.stdin.close(); server.wait(timeout=10)
                 return json.dumps(result)
         assert 'Actor fixture knowledge' in mcp('coin')
         assert 'Actor fixture knowledge' not in mcp(None)
+        # A new worktree's actor grant must not override a nested denial.
+        work = base / 'other checkout' / '.knowledge'
+        restricted = work / 'what' / 'is'
+        restricted.mkdir(parents=True)
+        current = json.loads(config.read_text())
+        current['roots']['restricted'] = {'path': str(restricted), 'access': 'deny'}
+        config.write_text(json.dumps(current))
+        command('add', 'what is blocked', 'No.', '--root', str(work),
+                '--dry-run', actor='coin', expected=3)
+        assert not (restricted / 'blocked.md').exists()
+        result = json.loads(command('add', 'how to test', 'Yes.', '--root', str(work),
+                                    '--json', actor='coin'))
+        assert result['address'] == f'{work}:how/to/test.md'
+        command('add', 'what is blocked', 'No.', '--root', str(work), actor='coin', expected=3)
+        assert not (restricted / 'blocked.md').exists()
+        command('open', result['address'], actor='another-bot', expected=3)
         command('open', 'vault:answer.md', actor='bad actor', expected=2)
         current['actors'] = {'coin': ['allow']}; config.write_text(json.dumps(current))
         command('open', 'vault:answer.md', actor='coin', expected=2)

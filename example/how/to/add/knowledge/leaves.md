@@ -54,8 +54,10 @@ kt add "how to prepare the demo" "Run the project's documented demo command."
 
 The exact current-directory local root is the default, falling
 back to global; choose `--global`, `--local` (`--project` is an alias), or `--root example` explicitly when
-scope matters. `--dry-run` previews without
-writing. Pass `-` as the answer to read multiline Markdown from stdin.
+scope matters. For a worktree, pass its absolute `.knowledge` directory as
+`root`. An existing actor grant applies on the first add. Automatic registration
+records `ask`, not a new grant. `--dry-run` previews without writing the registry
+or tree. Pass `-` as the answer to read multiline Markdown from stdin.
 If the question or answer might begin with `-` (for example `-foo`; a Markdown list item like `- step` is fine), put `--` before them, as in `kt add --local -- "how to x" "-foo"`, or the parser reports a missing answer. `-` alone as the answer reads stdin.
 
 The command preserves repeated words and hyphenated components, creates metadata,

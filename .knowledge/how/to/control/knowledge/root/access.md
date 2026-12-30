@@ -1,11 +1,11 @@
 ---
 status: green
-revised_at: "2026-12-29T14:18:46+00:00"
+revised_at: "2026-12-30T12:19:54+00:00"
 ---
 
 Knowledge-root access is enforced by the CLI semantic spine and inherited by MCP and hooks. Discovery uses only the exact current-directory tree, the global root, and explicitly registered roots; parent trees are not lookup roots. The presentation-only `kt info` ancestor walk may show accessible orientations without granting discovery access.
 
-Canonical output identities are `local`, `global`, or an absolute registered root path. Registration records a root under `ask`; it never grants access. Re-registering a known path under a new name renames the registration and carries its stored policy to the new name; a name claimed by a different path is refused. Leaf paths and roots provide scope, so no scope field is stored in leaves.
+Canonical output identities are `local`, `global`, or an absolute registered root path. Registration records a root under `ask`; it never grants access. First-use `add` includes the worktree root in ownership checks immediately, honoring actor grants and nested denials. Previews register only in memory. Re-registering a known path under a new name renames the registration and carries its stored policy to the new name; a name claimed by a different path is refused. Leaf paths and roots provide scope, so no scope field is stored in leaves.
 
 ## Policy and grants
 
