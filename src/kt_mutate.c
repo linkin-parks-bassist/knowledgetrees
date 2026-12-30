@@ -9,7 +9,6 @@
 
 #include "kt_access.h"
 #include "kt_json.h"
-#include "kt_sqlite.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -2106,249 +2105,18 @@ static int is_hex64(const char *value, int lowercase_only)
     return 1;
 }
 
-/* -------------------------------------------------- rewrite growth guard */
-
-static char *rewrite_state_directory(void)
+static int check_body_size(const char *body, kt_strbuf *out)
 {
-    const char *override = getenv("KT_REWRITE_STATE_DIR");
-    const char *state_home;
-    char *base;
-    char *result;
-
-    if (override != NULL)
-        return kt_strdup(override[0] != '\0' ? override : ".");
-    state_home = getenv("XDG_STATE_HOME");
-    if (state_home != NULL) {
-        base = kt_strdup(state_home[0] != '\0' ? state_home : ".");
-    } else {
-        char *home = kt_home_directory();
-        if (home == NULL)
-            return NULL;
-        base = kt_path_join(home, ".local/state");
-        free(home);
-    }
-    if (base == NULL)
-        return NULL;
-    result = kt_path_join(base, "knowledgetrees");
-    free(base);
-    return result;
-}
-
-static int sqlite_exec_checked(kt_sqlite *database, const char *sql,
-                               const char *description, char **message)
-{
-    char error_buffer[256];
-    int status;
-
-    error_buffer[0] = '\0';
-    status = kt_sqlite_exec(database, sql, error_buffer, sizeof(error_buffer));
-    if (status != KT_SQLITE_OK) {
-        *message = kt_strdup(error_buffer[0] != '\0' ? error_buffer
-                                                     : description);
-        return -1;
-    }
-    return 0;
-}
-
-static int delete_bounce(kt_sqlite *database, const char *key,
-                         char **message)
-{
-    kt_sqlite_stmt *statement = NULL;
-    int status = -1;
-
-    if (kt_sqlite_prepare(database,
-            "DELETE FROM bounces WHERE leaf = ?", &statement, NULL, 0)
-            != KT_SQLITE_OK)
-        goto fail;
-    if (kt_sqlite_bind_text(statement, 1, key) != KT_SQLITE_OK)
-        goto fail;
-    if (kt_sqlite_step(statement) != KT_SQLITE_DONE)
-        goto fail;
-    status = 0;
-
-fail:
-    if (statement != NULL)
-        (void)kt_sqlite_finalize(statement);
-    if (status != 0)
-        *message = kt_strdup("kt: cannot update rewrite bounce database");
-    return status;
-}
-
-int kt_rewrite_growth_guard(const kt_leaf_snapshot *snapshot,
-                            const char *prior_body, const char *replacement,
-                            char **message)
-{
-    size_t old_words;
-    size_t new_words;
-    char *directory = NULL;
-    char *database_path = NULL;
-    kt_sqlite *database = NULL;
-    kt_sqlite_stmt *statement = NULL;
-    char key[128];
-    int64_t count = 0;
-    int64_t budget = 0;
-    int had_row = 0;
-    size_t severity;
-    int descriptor;
-    int result = KT_EXIT_OK;
-
-    *message = NULL;
-    if (snapshot == NULL) {
-        *message = kt_strdup("out of memory");
-        return KT_EXIT_ERROR;
-    }
-    old_words = split_words(prior_body);
-    new_words = split_words(replacement);
-
-    directory = rewrite_state_directory();
-    if (directory == NULL)
-        goto out_of_memory;
-    database_path = kt_path_join(directory, "rewrite-bounces.sqlite3");
-    if (database_path == NULL)
-        goto out_of_memory;
-    if (!path_exists_lstat(database_path) &&
-        (new_words <= 500 || new_words <= old_words)) {
-        free(directory);
-        free(database_path);
+    size_t words = split_words(body);
+    if (words <= 500)
         return KT_EXIT_OK;
-    }
-    if (kt_mkdir_p(directory, 0700) != 0) {
-        *message = kt_strdup("kt: cannot create rewrite state directory");
-        result = KT_EXIT_ERROR;
-        goto done;
-    }
-    descriptor = open(database_path, O_CREAT | O_WRONLY | O_CLOEXEC, 0600);
-    if (descriptor < 0) {
-        *message = kt_strdup("kt: cannot create rewrite bounce database");
-        result = KT_EXIT_ERROR;
-        goto done;
-    }
-    close(descriptor);
-    (void)chmod(database_path, 0600);
-
-    if (kt_sqlite_open(database_path, 0, &database) != KT_SQLITE_OK) {
-        const char *load_error = kt_sqlite_load_error();
-        *message = kt_strdup(load_error != NULL ? load_error
-                                                : "kt: cannot open rewrite bounce database");
-        result = KT_EXIT_ERROR;
-        goto done;
-    }
-    if (sqlite_exec_checked(
-            database,
-            "CREATE TABLE IF NOT EXISTS bounces (leaf TEXT PRIMARY KEY, "
-            "revision TEXT, count INTEGER, budget INTEGER)",
-            "kt: cannot prepare rewrite bounce database", message) != 0) {
-        result = KT_EXIT_ERROR;
-        goto done;
-    }
-    if (kt_sqlite_prepare(database,
-            "SELECT revision, count, budget FROM bounces WHERE leaf = ?",
-            &statement, NULL, 0) != KT_SQLITE_OK) {
-        *message = kt_strdup("kt: cannot read rewrite bounce database");
-        result = KT_EXIT_ERROR;
-        goto done;
-    }
-    snprintf(key, sizeof(key), "%llu:%llu",
-             (unsigned long long)snapshot->device,
-             (unsigned long long)snapshot->inode);
-    (void)kt_sqlite_bind_text(statement, 1, key);
-    if (kt_sqlite_step(statement) == KT_SQLITE_ROW) {
-        const char *revision = kt_sqlite_column_text(statement, 0);
-        if (revision != NULL && strcmp(revision, snapshot->digest) == 0) {
-            count = kt_sqlite_column_int64(statement, 1);
-            budget = kt_sqlite_column_int64(statement, 2);
-        }
-        had_row = 1;
-    }
-    (void)kt_sqlite_finalize(statement);
-    statement = NULL;
-    (void)had_row;
-
-    if (new_words <= 500 || new_words < old_words) {
-        if (delete_bounce(database, key, message) != 0) {
-            result = KT_EXIT_ERROR;
-            goto done;
-        }
-        goto done;
-    }
-    if (count == 0 && new_words <= old_words)
-        goto done;
-    severity = old_words > new_words ? old_words : new_words;
-    {
-        int64_t required = severity > 2000 ? 3 : severity > 1000 ? 2 : 1;
-        if (required > budget)
-            budget = required;
-    }
-    if (count >= budget) {
-        if (delete_bounce(database, key, message) != 0) {
-            result = KT_EXIT_ERROR;
-            goto done;
-        }
-        goto done;
-    }
-    count += 1;
-    {
-        kt_sqlite_stmt *insertion = NULL;
-        if (kt_sqlite_prepare(database,
-                "INSERT OR REPLACE INTO bounces VALUES (?, ?, ?, ?)",
-                &insertion, NULL, 0) != KT_SQLITE_OK ||
-            kt_sqlite_bind_text(insertion, 1, key) != KT_SQLITE_OK ||
-            kt_sqlite_bind_text(insertion, 2, snapshot->digest) != KT_SQLITE_OK ||
-            kt_sqlite_bind_int64(insertion, 3, count) != KT_SQLITE_OK ||
-            kt_sqlite_bind_int64(insertion, 4, budget) != KT_SQLITE_OK ||
-            kt_sqlite_step(insertion) == KT_SQLITE_ERROR) {
-            if (insertion != NULL)
-                (void)kt_sqlite_finalize(insertion);
-            *message = kt_strdup("kt: cannot update rewrite bounce database");
-            result = KT_EXIT_ERROR;
-            goto done;
-        }
-        (void)kt_sqlite_finalize(insertion);
-    }
-    {
-        kt_strbuf text = KT_STRBUF_INIT;
-        (void)kt_strbuf_appendf(&text,
-            "kt: The leaf is long (%zu -> %zu words); rewrite refused "
-            "(reconsideration %lld of %lld). Where possible, replace portions "
-            "of this leaf with references to new leaves, each owning a distinct "
-            "atomic portion of this leaf's content: establish each one with "
-            "knowledgetrees.add (or knowledgetrees.rewrite an existing owner), "
-            "carrying its claims with their evidence and qualifications, then "
-            "replace that portion here with a standalone ![[address]] inline "
-            "where this answer needs the text, or a link where it is optional "
-            "detail. Trimming or rewording alone cannot repair mixed scope. "
-            "Also remove any stale, irrelevant, or 'log-shaped' content so the "
-            "answer holds only the frontier of knowledge at the time of "
-            "writing, preserve still-valid knowledge, and update affected "
-            "routes. A short answer (at most 500 words) or an answer shorter "
-            "than the current body is accepted immediately. Otherwise, "
-            "reconsider the whole answer before retrying; growth is accepted "
-            "after these bounded rejections.",
-            old_words, new_words, (long long)count, (long long)budget);
-        *message = kt_strbuf_detach(&text);
-        if (*message == NULL)
-            goto out_of_memory;
-    }
-    result = KT_EXIT_BOUNCE;
-
-done:
-    if (statement != NULL)
-        (void)kt_sqlite_finalize(statement);
-    kt_sqlite_close(database);
-    free(directory);
-    free(database_path);
-    return result;
-
-out_of_memory:
-    if (statement != NULL)
-        (void)kt_sqlite_finalize(statement);
-    kt_sqlite_close(database);
-    free(directory);
-    free(database_path);
-    *message = kt_strdup("out of memory");
-    return KT_EXIT_ERROR;
+    return failf(out, KT_EXIT_TOO_LONG,
+        "Too long (%zu words, hard limit 500). Split it up. Each leaf owns one "
+        "thing or one relationship between things. Create or reuse atomic leaves, "
+        "link optional detail and put ![[address]] on its own line for required "
+        "content. Inlines can nest. Preserve the facts instead of squeezing the wording.",
+        words);
 }
-
 
 /* -------------------------------------------------------------- rewrite */
 
@@ -2414,7 +2182,6 @@ static int rewrite_exec(const kt_context *context,
     int descriptor = -1;
     int status;
     int result = KT_EXIT_ERROR;
-    int body_changed;
     int no_op;
     char now[32];
     char new_digest[65];
@@ -2539,6 +2306,10 @@ static int rewrite_exec(const kt_context *context,
         result = fail_leaf(out, &leaf_error);
         goto done;
     }
+    if (check_body_size(request->contents, out) != KT_EXIT_OK) {
+        result = KT_EXIT_TOO_LONG;
+        goto done;
+    }
     stripped_replacement = strip_crlf(request->contents);
     stripped_prior = strip_crlf(parts.body);
     if (stripped_replacement == NULL || stripped_prior == NULL) {
@@ -2627,7 +2398,6 @@ static int rewrite_exec(const kt_context *context,
         }
     }
 
-    body_changed = strcmp(stripped_replacement, stripped_prior) != 0;
     if (request->dry_run) {
         kt_strbuf tofile = KT_STRBUF_INIT;
         char *diff;
@@ -2674,29 +2444,6 @@ static int rewrite_exec(const kt_context *context,
     if (status != KT_LEAF_OK) {
         result = fail_leaf(out, &leaf_error);
         goto done;
-    }
-    if (body_changed && !request->force) {
-        char *bounce_message = NULL;
-        int guard = kt_rewrite_growth_guard(&snapshot, parts.body,
-                                            request->contents,
-                                            &bounce_message);
-        if (guard == KT_EXIT_BOUNCE) {
-            result = fail_text(out, KT_EXIT_BOUNCE, bounce_message);
-            free(bounce_message);
-            goto done;
-        }
-        if (guard != KT_EXIT_OK) {
-            result = fail_text(out, KT_EXIT_ERROR, bounce_message);
-            free(bounce_message);
-            goto done;
-        }
-        free(bounce_message);
-        status = kt_leaf_snapshot_check(path, &snapshot, stream, NULL,
-            "kt: leaf changed during rewrite; reread and merge", &leaf_error);
-        if (status != KT_LEAF_OK) {
-            result = fail_leaf(out, &leaf_error);
-            goto done;
-        }
     }
     if (write_stream(stream, updated) != 0) {
         result = failf(out, KT_EXIT_ERROR, "cannot write leaf: %s",
@@ -3155,6 +2902,10 @@ int kt_cmd_add(const kt_add_request *request, kt_strbuf *out)
     }
     if (kt_leaf_front_matter(&metadata, &front, &leaf_error) != KT_LEAF_OK) {
         result = fail_leaf(out, &leaf_error);
+        goto done;
+    }
+    if (check_body_size(answer, out) != KT_EXIT_OK) {
+        result = KT_EXIT_TOO_LONG;
         goto done;
     }
     free(stripped);
@@ -5190,7 +4941,6 @@ int kt_cmd_undo(const kt_undo_request *request, kt_strbuf *out)
     rewrite.hash = hash;
     rewrite.contents = request->before;
     rewrite.dry_run = request->dry_run;
-    rewrite.force = 1;
     rewrite.json = request->json;
     result = rewrite_exec(&context, &rewrite, out, NULL);
     free(path);
@@ -6774,6 +6524,10 @@ int kt_cmd_combine(const kt_combine_request *request, kt_strbuf *out)
         result = failf(out, KT_EXIT_ERROR, "out of memory");
         goto done;
     }
+    if (check_body_size(body.data, out) != KT_EXIT_OK) {
+        result = KT_EXIT_TOO_LONG;
+        goto done;
+    }
     (void)kt_now_utc_iso(now);
     (void)kt_leaf_metadata_set(&metadata, "status",
                                kt_leaf_state_name(inherited), NULL);
@@ -7088,6 +6842,8 @@ int kt_cmd_init(const kt_init_request *request, kt_strbuf *out)
     size_t index;
     int result = KT_EXIT_ERROR;
 
+    if (request && check_body_size(request->orientation, out) != KT_EXIT_OK)
+        return KT_EXIT_TOO_LONG;
     context_init(&context);
     if (context_load(&context, &error) != 0) {
         result = fail_text(out, KT_EXIT_ERROR, error);

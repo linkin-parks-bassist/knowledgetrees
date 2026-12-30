@@ -432,7 +432,7 @@ static const command_help COMMAND_HELP[] = {
     { "init",
       "usage: kt init [-h] [--project] [--json] [orientation]",
       "create and register a neutral local knowledge tree (ask policy)",
-      "  orientation           optional literal contents of where/am/i.md\n"
+      "  orientation           optional literal contents of where/am/i.md (500 words maximum)\n"
       "  --project             also create empty spec and plan leaves\n"
       "  --json                emit machine-readable result\n" },
     { "find",
@@ -474,17 +474,16 @@ static const command_help COMMAND_HELP[] = {
       "  --roots ROOT          add a root label or path (repeatable)\n"
       "  --json                emit a JSON array of segments\n" },
     { "rewrite",
-      "usage: kt rewrite [-h] [--dry-run] [--print-revision] [--force] [--json]\n"
+      "usage: kt rewrite [-h] [--dry-run] [--print-revision] [--json]\n"
       "                  [--expires-at TIME | --expires-every DURATION | --no-expiry]\n"
       "                  [--verifiable | --no-verifiable]\n"
       "                  path hash contents",
       "rewrite a leaf body using its read revision",
       "  path                  existing leaf address\n"
       "  hash                  required SHA-256 revision supplied by the leaf read\n"
-      "  contents              complete answer body; use -- before positional arguments beginning with -\n"
+      "  contents              complete answer body (500 words maximum); use -- before positional arguments beginning with -\n"
       "  --dry-run             show the resulting diff without writing\n"
       "  --print-revision      return the committed Revision hash, including no-ops\n"
-      "  --force               skip growth reconsideration (CLI only)\n"
       "  --json                emit machine-readable output\n"
       "  --expires-at TIME     set a review deadline (clears recurring expiry)\n"
       "  --expires-every DURATION\n"
@@ -532,7 +531,7 @@ static const command_help COMMAND_HELP[] = {
       "              question answer",
       "establish a missing current answer in one call",
       "  question              quoted full question; preserve multi-word components with hyphens\n"
-      "  answer                Markdown answer, or - to read stdin\n"
+      "  answer                Markdown answer (500 words maximum), or - to read stdin\n"
       "  --global              write under the global root\n"
       "  --local, --project    write under the current directory's .knowledge\n"
       "  --root ROOT           existing knowledge root\n"
@@ -1504,10 +1503,6 @@ static int cmd_rewrite(int argc, char **argv, int start)
         }
         if (strcmp(argument, "--print-revision") == 0) {
             request.print_revision = 1;
-            continue;
-        }
-        if (strcmp(argument, "--force") == 0) {
-            request.force = 1;
             continue;
         }
         if (strcmp(argument, "--json") == 0) {

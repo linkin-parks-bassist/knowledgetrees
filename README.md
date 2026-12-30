@@ -237,24 +237,18 @@ byte budget (default 200 KiB) is spent, then lists the remaining addresses. See
 [reading with references](example/how/to/read/a/leaf/with/its/references.md). Tool reads
 also return structured `source` for editing; `knowledgetrees.read(raw=true)` or `kt open --raw`
 skips expansion. The owner's revision hashes stored bytes. Checks, proofs, audits,
-growth and search inspect stored source without following references.
+word counts and search inspect stored source without following references.
 
 Moves repair incoming inlines in accessible roots and preserve outgoing meaning.
 Remove and combine guard against dangling inline targets. Inaccessible referrers
 need separate repair. See [syntax and move guarantees](example/how/to/inline/knowledge/leaves.md).
 
-Growing an answer beyond 500 body words triggers one rejected write asking for
-whole-leaf reconsideration, two when the larger current/proposed body exceeds
-1,000 words, and three above 2,000. Remove stale, irrelevant, or log-shaped content while preserving valid
-knowledge. Where possible, replace portions of the leaf with references (`![[address]]`
-inlines or links) to new leaves, each owning a distinct atomic portion of its content;
-trimming alone cannot repair mixed scope. Establish each new leaf with its evidence
-before rewriting the source, then repair links. See [leaf size and splitting](example/what/determines/the/right/size/of/a/knowledge/leaf.md). A short or shorter answer passes immediately; remaining growth can pass
-after the bounded rejections. Rejections leave the leaf and revision untouched
-(CLI exit 5; MCP tool error). Counters persist across calls outside the tree and
-reset when its committed revision changes. Dry runs, unchanged no-ops, and
-metadata-only changes consume no attempts. Length is a pressure signal, not a
-diagnosis of stale knowledge.
+**One leaf owns one thing or one relationship between things.** Split mixed answers even below 500 words. The hard ceiling is 500 whitespace-separated words of stored Markdown per leaf. Preserve facts and evidence by creating or reusing atomic owners. Link optional detail. Inline required answers with `![[address]]` on its own line. Relationships can themselves be atomic owners, so nest inlines as needed. Split the subject instead of squeezing the wording.
+
+The CLI rejects oversized answers with exit 5. MCP returns a tool error.
+Retries cannot override the limit. Previews, additions, rewrites, undo,
+combined answers and init orientations use the same check. Generated metadata
+and expanded inlines are excluded. See [how to split a leaf](example/what/determines/the/right/size/of/a/knowledge/leaf.md).
 
 `knowledgetrees.rewrite` replaces the complete answer using the SHA-256 revision from a whole
 read or successful rewrite. It can also set or clear expiry and verifiability

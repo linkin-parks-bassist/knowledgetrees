@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='kt-inline-') as temporary:
         'crossfs': {'path': str(crossfs), 'access': 'allow'},
         'private': {'path': str(private), 'access': 'force-private'}}, 'projects': {}}))
     env = {**os.environ, 'KT_CONFIG': str(config), 'KT_GLOBAL_ROOT': str(global_root),
-           'KT_ACCESS_STATE_DIR': str(base / 'access'), 'KT_REWRITE_STATE_DIR': str(base / 'rewrites')}
+           'KT_ACCESS_STATE_DIR': str(base / 'access')}
 
     def write(relative, body, directory=root, metadata='status: green'):
         path = directory / relative

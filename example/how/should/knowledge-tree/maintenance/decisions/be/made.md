@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-26T08:23:49+11:00"
+revised_at: "2026-12-30T23:14:10+00:00"
 ---
 
 Agents are required to use and maintain applicable knowledge trees: orient through
@@ -16,11 +16,4 @@ expected joint use, lifecycle, ownership, volatility, and retrieval costs. Atomi
 cohesion, and file count do not supply automatic answers; examples must not become
 general prohibitions.
 
-Length also cannot diagnose stale knowledge or dictate deletion. The explicit
-rewrite guard nevertheless applies bounded friction to growth beyond 500 words:
-one rejection, two above 1,000, or three above 2,000 words, asking for whole-leaf reconsideration.
-Short or shorter answers pass immediately; legitimate growth can pass after the
-bounded rejections. Preserve valid knowledge and choose its owning leaf by meaning.
-See `how/to/rewrite/a/knowledge/leaf.md` for the precise counting and retry contract.
-
-Where possible, replace portions of a long or mixed leaf with references to new leaves, each owning a distinct atomic portion of its content: parts that answer independently useful questions, have different owners or review lifecycles, or force routine edits to reconsider unrelated material. Trimming or rewording cannot repair mixed scope. Keep the context needed to understand each answer together; reference each new leaf with a standalone `![[address]]` inline where the answer needs its text, or a link for optional detail. Review ownership before retrying a long rewrite, even when a shorter replacement would pass. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for the split procedure.
+**One leaf owns one thing or one relationship between things.** Split mixed answers even below 500 words. The hard ceiling is 500 whitespace-separated words of stored Markdown per leaf. Preserve facts and evidence by creating or reusing atomic owners. Link optional detail. Inline required answers with `![[address]]` on its own line. Relationships can themselves be atomic owners, so nest inlines as needed. Split the subject instead of squeezing the wording.

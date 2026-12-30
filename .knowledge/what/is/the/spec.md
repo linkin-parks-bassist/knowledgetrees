@@ -1,39 +1,25 @@
 ---
 status: green
-revised_at: "2026-12-29T15:43:06+00:00"
+revised_at: "2026-12-30T23:14:09+00:00"
 ---
 
 The public system ships `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty. Public content contains no private host, customer, or owner-identifying material.
 
-## Knowledge contract
-
-A tree is the frontier of relevant knowledge for its scope: current and only current answers, advanced in lockstep with what is known and done. A leaf is an answer, never an event stream. Rewrites recompute the complete answer; the previous body is evidence to reconsider, not a template to append to. Superseded facts, task narration, dated progress, transcripts, and obsolete mechanisms are removed. Git owns chronology. The plan contains only remaining work, next first.
+Each leaf answers one question about a thing or relationship. Replace stale material in full. Git owns chronology. Keep only future steps in the plan, next first. Enforce 500 stored body words on all submitted answers, including previews, undo and combined bodies. Split by ownership and link or inline the pieces. Nested expansions may exceed 500 words. See [[how/to/rewrite/a/knowledge/leaf.md]].
 
 Nonempty leaves use validated flat Markdown front matter. Automated fields are lifecycle status and `revised_at`; optional expiry, `checked_at`, and reviewed `verifiable` metadata follow the documented lifecycle rules. Whole-body rewrites require the whole-read SHA-256, preserve omitted metadata and return reusable revisions. Under lock, even previews and no-ops reject stale revisions and replaced paths.
 
-Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count body words excluding metadata; rejections preserve leaf/revision. Remove stale content; preserve valid knowledge. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion; trimming cannot repair mixed scope. Establish destinations with evidence before rewriting the source and repairing links. Reconsider the whole answer before retrying; identical retries show no review. Length signals pressure, not diagnosis.
-
-The CLI exits 5 for a length bounce; MCP returns a tool error and records no undo entry. Counts persist across calls and process restarts in `rewrite-bounces.sqlite3` under `$XDG_STATE_HOME/knowledgetrees` (default `~/.local/state/knowledgetrees`), outside tree payloads; `KT_REWRITE_STATE_DIR` overrides its directory. Counts are keyed by device/inode and committed revision, so hardlinks share a cycle and changed revisions start fresh. Accepted body rewrites clear their cycle. Dry runs, stale or invalid requests, unchanged no-ops, and metadata-only changes consume no bounces.
-
-Expiry is a review trigger for volatile claims, not scheduled invalidation or a substitute for evidence. `expires_every` suits recurring review; `expires_at` suits a known temporary boundary. Architecture, rationale, specifications, plans, and proof-complete stable claims do not receive arbitrary expiry. Renewal attests that the whole answer was checked.
-
-Green, yellow, and brown describe verification lifecycle only. Brown is a priority-one stop requiring report, diagnosis, repair, and re-check. Green does not certify unproved prose. Read-only `kt audit` exempts core operating-instruction paths (see `how/to/use/kt.md`), marking bodies over 1,000 words `suspect`, and bodies with ≥6 dates `quite-suspect`. Labels prompt review without changing lifecycle. Dates that are part of current machine state, schedules, queues, event records, or protocol identifiers are legitimate and must not be rewritten merely because audit reports them.
-
-## CLI and retrieval
+Expiry triggers whole-answer review of volatile claims. Green alone cannot verify prose. Report brown immediately and stop for reconciliation. Read-only audit exempts core instruction paths and flags bodies over 1,000 words or at least six dates for judgment without changing status.
 
 The CLI owns discovery, retrieval, mutations, registration, verification, permissions, and help. `kt add` is the sole creation command; the archival `capture` alias is absent. After misses, locate and update the owner or establish an investigated answer before unrelated work.
 
 Every mutation honors canonical root identity, access policy, revision locking, and force-private. `kt init` creates a neutral six-branch tree and orientation; `--project` also creates empty spec and plan leaves; `init`/`register` report `--json` results. Direct `kt info` prints canonical procedure, accessible ancestor orientations, dictionary, and proof summary without making ancestors lookup roots. `kt info --no-prove` supplies the same startup knowledge without executing proof commands.
 
-## MCP and access
-
-The C11 CLI and 23-tool MCP server share one core with budgeted `refs` expansion. Whole reads, exact lookups, stored-source operations and move/remove/combine must satisfy [[what/is/required/of/leaf/inlining.md]]. Read/access and init/register return structured content; CLI `--json` emits one document. CLI and MCP rewrites set/clear expiry and verifiability. `find`, `grep` and question lookup scope before walking, ranking, or limits. Grep pages matching lines or files by offset, marking each selected hit once despite overlapping context. `find` controls coverage and pages by offset after ranking, preserving absolute ranks and query-wide adequacy. Use highly specific queries. `find` and ranked lookup default to three results and 80% meaningful-term coverage. CLI find JSON and ranked MCP responses report offset, found, printed, query-wide adequate count and whether later rows remain (`truncated`). The CLI prints plain output without prompts, pagers or terminal effects. Proof exposes timeout and verbosity.
+The CLI and 23 MCP tools share the C11 core. Enforce [[what/is/required/of/leaf/inlining.md]]. Scope searches before ranking and paging. Ranked search defaults to three results and 80% coverage, with absolute ranks and query-wide adequacy. Grep pages by matching line or file, merging overlapping context. CLI JSON emits one document. MCP reads, access, init and register return structured results.
 
 ![[how/to/control/knowledge/root/access.md]]
 
-## Maintenance and integration
-
-Startup hooks supply proof-free `kt info --no-prove` context without requiring a separate agent-side proof sweep. Direct `kt info` already includes its proof result. Hooks never execute arbitrary project proof commands. Rate-limited turn-end hooks ask agents to bring each touched tree to the frontier: reconcile affected owners, establish missing answers, inspect status and audit signals, remove stale material, and update the remaining-work plan. The continuation never edits knowledge itself and fails open.
+Startup uses proof-free info. Direct info reports proofs. Rate-limited stop hooks request reconciliation without editing leaves.
 
 The installer merges public guidance without overwriting orientation or project spine, deploys the CLI/MCP/hooks, preserves unrelated configuration, and creates hardlinked skills. Maintenance vocabulary is reconciliation/frontier advancement; `knowledgetrees-capture` retired. OpenCode permission changes require informed consent.
 

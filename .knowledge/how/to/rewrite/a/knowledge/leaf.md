@@ -1,53 +1,25 @@
 ---
 status: green
-revised_at: "2026-12-29T15:51:43+00:00"
+revised_at: "2026-12-30T23:13:52+00:00"
 ---
 
-Agents use `knowledgetrees.rewrite` as the only editing tool: first use `knowledgetrees.read` or an exact lookup, which returns the complete answer plus its `Revision: HASH` and structured unexpanded `source`, then pass that hash with the complete replacement source. Preserve `![[address]]` directives; use `knowledgetrees.read(raw=true)` to edit without expansions. Generated regions cannot be stored. See the distributable `how/to/inline/knowledge/leaves.md`. Neither MCP nor kt has partial leaf reads. Ranked excerpts are selectors, not reads, and supply no hash. The locked CLI rejects stale hashes. There is no partial edit: every change rewrites the whole answer, so its full contents are reconsidered each time. Keep leaves short enough to rewrite whole. The shell command below has the same whole-answer contract.
+Read the whole leaf with `knowledgetrees.read(raw=true)` or an exact lookup. Use the returned stored `source` and its SHA-256 `Revision`. Search excerpts cannot authorize an edit. Keep inline directives intact because rendered regions are rejected. Pass the address, hash and complete replacement body to `knowledgetrees.rewrite`. A conflict requires a fresh read and merge.
 
-`knowledgetrees.rewrite` returns a diff and committed `Revision: HASH` even for no-ops. Reuse that hash unless another writer intervenes; on conflict reread and merge. Dry runs return previews without revisions. CLI `--print-revision` supplies the hash under lock. MCP remembers the answer for undo and renewal; verify the whole answer before renewal. CLI `kt undo ADDRESS --before FILE` takes a saved answer body (`-` for stdin); `--revision HASH` guards the current revision.
+**One leaf owns one thing or one relationship between things.** Split mixed answers even below 500 words. The hard ceiling is 500 whitespace-separated words of stored Markdown per leaf. Preserve facts and evidence by creating or reusing atomic owners. Link optional detail. Inline required answers with `![[address]]` on its own line. Relationships can themselves be atomic owners, so nest inlines as needed. Split the subject instead of squeezing the wording.
 
-Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume the remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count whitespace-separated answer-body words, excluding generated metadata. Rejections preserve leaf and revision. Remove stale or log-shaped content; preserve valid knowledge. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion; trimming cannot repair mixed scope. Establish destinations with evidence before rewriting the source and repairing links. Reconsider the whole answer before retrying; identical retries cannot demonstrate review. Length signals pressure, not diagnosis.
+The CLI exits 5 on oversize input. MCP reports a tool error. The leaf, revision and undo history stay unchanged. This applies even to previews, unchanged answers, metadata edits, shorter replacements and undo. Generated front matter and expanded inlines are excluded. Split an oversized legacy owner before replacing it.
 
-The CLI exits 5 for a length bounce; MCP returns a tool error and records no undo entry. Counts persist across calls and process restarts in `rewrite-bounces.sqlite3` under `$XDG_STATE_HOME/knowledgetrees` (default `~/.local/state/knowledgetrees`), outside tree payloads; `KT_REWRITE_STATE_DIR` overrides its directory. Counts are keyed by device/inode and committed revision, so hardlinks share a cycle and changed revisions start fresh. Accepted body rewrites clear their cycle. Dry runs, stale or invalid requests, unchanged no-ops, and metadata-only changes consume no bounces.
-
-Use the canonical editing command:
+MCP returns a diff and the committed revision even for unchanged answers. Reuse the hash without rereading your own write. Previews return no committed revision. MCP remembers the whole answer for renewal and undo. Verify it independently before renewal. `knowledgetrees.undo` restores the last body only while the committed revision still matches.
 
 ```sh
-kt rewrite ROOT:PATH HASH "Complete revised answer body"
+kt rewrite ROOT:PATH HASH 'Markdown body' --print-revision
+kt undo ROOT:PATH --before FILE --revision HASH
 ```
 
-HASH is a mandatory positional SHA-256 revision from a whole read or successful rewrite. There is no
-rewrite --expect option. A matching hash establishes that the leaf still has the
-read contents; it does not prove how recently it was read or that the agent reviewed
-it. Keep those contents in context and preserve still-valid knowledge when editing.
-Contents are the complete answer body, including multiline Markdown. Do not
-supply front matter; `kt` generates it. Omitted options preserve expiry,
-verifiability, and skill entry fields. Use `--expires-at TIMESTAMP` or
-`--expires-every DURATION` to set freshness, `--no-expiry` to clear it,
-`--verifiable` after reviewing full proof coverage, and `--no-verifiable` to
-clear that flag. `kt renew` alone records manual `checked_at`. Put evidence
-in the answer; --dry-run previews the diff without writing. Quote shell arguments
-correctly; operating-system argument size limits apply.
+In the shell, a whole read prints the revision to stderr and the content to stdout with a presentation newline if needed. Supply just the Markdown body, including timeless proof markers. Use `--` before positional values beginning with a dash. Undo accepts `-` for stdin. A successful rewrite is silent unless `--print-revision` requests the committed hash under lock. `--dry-run` previews the diff.
 
-By default, shell rewrites and identical no-ops produce no stdout or stderr. With `--print-revision`, they print the committed `Revision: HASH` on stdout; dry runs never print a committed hash. Exit 0
-signals success. --dry-run still shows
-the diff, and failures report diagnostics with a nonzero exit status. Preserve
-still-valid knowledge and check relevant proofs before reliance. Agent guidance carries the accuracy/preservation requirement. A bounced rewrite requires reconsideration and another tool call; rewrites do not inject a separate model turn; the separate, rate-limited turn-end maintenance hook may ask for one pass.
+The exclusive lock protects previews and no-ops too. A stale revision or path replacement while waiting gives exit 4. In-place writes preserve hardlinks. Symlink aliases are refused. Direct file writes and power loss can defeat locking.
 
-Rewrite needs no Git or editor. Under exclusive lock, even previews and no-ops reject stale revisions and paths removed or replaced while waiting (exit 4, no writes). Reread and merge. This is not transactional against
-arbitrary direct file writes or power loss. In-place writes preserve hardlinks.
-Access policies apply to reading and rewriting; symlink aliases cannot be rewritten.
+Body or metadata changes refresh `revised_at` while retaining status and `checked_at`. Omitted expiry, verifiability and skill fields persist. Use `--expires-at`, `--expires-every` or `--no-expiry` to change expiry. Setting a duration starts its clock on the edit. An unchanged answer with unchanged options is a no-op. Rewriting executes no proofs. Review changed proofs and run them. Yellow or brown requires whole-answer review and renewal unless complete eligible proofs clear a verifiable leaf.
 
-An unchanged body with no metadata-option change is a no-op. Changed body or
-optional metadata refreshes `revised_at` and keeps the leaf's `status` and
-`checked_at` (`--expires-every` starts its clock at that moment). Exact, timeless `Proof:` markers remain part of the supplied answer whether their
-assertion or fenced predicate changed. Rewriting never executes proof bodies,
-stores proof outcomes or timestamps, or claims independent whole-leaf verification.
-A brown leaf stays brown, and a yellow leaf yellow, through a rewrite until an independent whole-leaf
-review is recorded with `kt renew`, or complete eligible proofs pass on a
-`verifiable: true` leaf.
-
-`tests/test-rewrite.py` covers standalone conflicts, path replacement during lock contention, previews, no-ops, in-place hardlinks, status and check-time preservation, timeless proof-marker preservation,
-sticky falsification, body-only text, input validation,
-symlink refusal, denied-root behavior, growth severity, persisted counters, hardlink aliases, shrinking replacements, revision resets, and bounce-free previews/no-ops/metadata changes. Existing lookup and access tests pass.
+`tests/test-rewrite.py` covers concurrency and preservation. `tests/test-mcp.py` exercises the same limit through MCP.

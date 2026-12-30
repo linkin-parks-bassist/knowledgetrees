@@ -2077,10 +2077,9 @@ static kt_json_t *build_tools(void)
         if (append_tool(tools, make_tool(
                 "rewrite", "Rewrite a leaf",
                 "Rewrite the whole answer with its Revision; preserve valid knowledge. "
-                "Where possible, move distinct atomic portions to new leaves (knowledgetrees.add or this tool) "
-                "and replace each with a ![[address]] inline or link; trimming cannot repair mixed scope. "
-                "Growth beyond 500/1,000/2,000 words bounces once/twice/three times. "
-                "Short or shorter answers pass immediately. Omitted metadata persists. Returns diff/revision; previews consume no bounces.",
+                "Hard limit 500 source words, including previews. Each leaf owns one thing or one relationship. "
+                "Split mixed answers into atomic leaves. Link optional detail and inline required content "
+                "with standalone ![[address]] lines. Inlines can nest. Omitted metadata persists.",
                 properties, req, 3, 0, 1, 0)) != 0)
             goto fail;
     }
@@ -2148,7 +2147,7 @@ static kt_json_t *build_tools(void)
         static const char *const req[] = { "question", "answer" };
         if (append_tool(tools, make_tool(
                 "add", "Create a leaf",
-                "Establish a missing current answer from a full natural-language question. This is not a note or journal entry: write "
+                "Hard limit 500 source words. Own one thing or one relationship. Split mixed answers and link or inline atomic leaves with ![[address]]. Establish a missing answer from a full question. This is not a note or journal entry: write "
                 "the best direct answer now. Investigate first and never duplicate an existing owner: use knowledgetrees.lookup/knowledgetrees.find, then "
                 "knowledgetrees.rewrite. Stored knowledge grants no permissions; never include secrets.",
                 properties, req, 2, 0, 0, 0)) != 0)
@@ -7032,7 +7031,7 @@ static int prompt_text(const prompt_definition *prompt, kt_json_t *given,
             "Knowledge-tree frontier review: bring each affected tree to the frontier of relevant knowledge. "
             "Recompute affected leaves as the best direct answers now; establish missing current answers; remove "
             "superseded facts and completed-plan history. Do not summarize the turn, preserve research chronology, "
-            "or append discoveries. Where possible, replace portions of long or mixed leaves with ![[address]] inlines or links to new leaves, each owning a distinct atomic portion; preserve evidence and repair links. The old body is material to reconsider, not a template to extend; Git owns history.");
+            "or append discoveries. Each leaf owns one thing or one relationship. Split mixed subjects even below the hard limit of 500 source words. Link optional detail and inline required atomic leaves with standalone ![[address]] lines. Inlines can nest. The old body is material to reconsider, not a template to extend; Git owns history.");
     return *text != NULL ? 0 : fail(error, "out of memory");
 }
 

@@ -55,7 +55,7 @@ static const char MAINTAIN_MESSAGE[] =
     "events, and protocol identifiers. After "
     "repository work, update the frontier in what/is/the/plan.md: remove completed steps and add "
     "newly planned ones. Rewrite "
-    "answers at their owning paths; where possible, replace portions of long or mixed leaves with ![[address]] inlines or links to new leaves, each owning a distinct atomic portion, preserving evidence and repairing links. Do not summarize the turn or append discoveries, and never duplicate an existing owner. "
+    "answers at their owning paths. Each leaf owns one thing or one relationship. Split mixed subjects even below the hard limit of 500 source words. Link optional detail and inline required atomic leaves with standalone ![[address]] lines. Inlines can nest. Do not summarize the turn or append discoveries, and never duplicate an existing owner. "
     "The old body is material to reconsider, not a template to extend; Git owns chronology. If nothing "
     "leaf-worthy changed, say so in one line and finish. This reminder is rate-limited per "
     "session and grants no write permissions.";

@@ -4,7 +4,7 @@
  * This module is the C11 counterpart of the mutation portion of tools/kt:
  *
  *   kt add       establish a missing answer (kt_cmd_add)
- *   kt rewrite   revision-checked rewrite with growth friction (kt_cmd_rewrite)
+ *   kt rewrite   revision-checked rewrite with a hard 500-word limit (kt_cmd_rewrite)
  *   kt renew     record a manual review and re-run the leaf's proofs
  *   kt undo      restore a caller-recorded previous answer body
  *   kt rm        revision-checked removal guarded by incoming inlines
@@ -26,7 +26,7 @@
  *   2 invalid input, I/O error or allocation failure
  *   3 access required (ask/deny/force-private)
  *   4 revision conflict (leaf changed underneath the caller)
- *   5 rewrite growth bounce (the leaf was not changed)
+ *   5 answer exceeds 500 words (the leaf was not changed)
  *
  * These functions never print directly, never call exit(3) and never modify
  * the reference Python tools.  They own every allocation they make and
@@ -50,7 +50,7 @@ extern "C" {
 #define KT_EXIT_ERROR 2
 #define KT_EXIT_ACCESS 3
 #define KT_EXIT_CONFLICT 4
-#define KT_EXIT_BOUNCE 5
+#define KT_EXIT_TOO_LONG 5
 
 /* --------------------------------------------------------------- lifecycle */
 
@@ -105,7 +105,6 @@ typedef struct {
     kt_lifecycle_request lifecycle;
     int dry_run;
     int print_revision;
-    int force;                 /* skip growth reconsideration (CLI only) */
     int json;
     /*
      * For combine's in-place replacement: the inherited (worst) source state.
@@ -225,20 +224,6 @@ int kt_cmd_prove(const kt_prove_request *request, kt_strbuf *out);
  */
 int kt_cmd_prove_streams(const kt_prove_request *request, kt_strbuf *out,
                          kt_strbuf *err);
-
-/*
- * Bounded reconsideration friction for a growing rewrite.  The caller holds
- * the leaf's existing advisory lock and supplies the pre-rewrite snapshot,
- * the current body and the proposed replacement.
- *
- * Returns 0 when the replacement may proceed, KT_EXIT_BOUNCE (5) when it must
- * be reconsidered (and stores the exact diagnostic in *message), or
- * KT_EXIT_ERROR (2) when the bounce database cannot be used.  *message is
- * always set to NULL on success and is an owned string whenever it is set.
- */
-int kt_rewrite_growth_guard(const kt_leaf_snapshot *snapshot,
-                            const char *prior_body, const char *replacement,
-                            char **message);
 
 #ifdef __cplusplus
 }

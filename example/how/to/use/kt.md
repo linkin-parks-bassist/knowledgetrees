@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-29T15:43:39+00:00"
+revised_at: "2026-12-30T23:14:10+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -79,7 +79,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   including similarly named leaves, remain eligible. `kt status` and `kt prove`
   still inspect exempt leaves normally.
 
-- Inlining: standalone `![[address]]` lines expand in marked regions, with access checks and cycle protection. `knowledgetrees.read(raw=true)` or `kt open --raw` reads source. `kt open --json` returns source, rendering, owner revision and imported revisions; `--refs N` appends referenced leaves (`how/to/read/a/leaf/with/its/references.md`). Rewrite source and preserve directives. Checks, proofs, audits, growth and search never expand references. Syntax, limits and move safety: `how/to/inline/knowledge/leaves.md`.
+- Inlining: standalone `![[address]]` lines expand in marked regions, with access checks and cycle protection. `knowledgetrees.read(raw=true)` or `kt open --raw` reads source. `kt open --json` returns source, rendering, owner revision and imported revisions; `--refs N` appends referenced leaves (`how/to/read/a/leaf/with/its/references.md`). Rewrite source and preserve directives. Checks, proofs, audits, word counts and search never expand references. Syntax, limits and move safety: `how/to/inline/knowledge/leaves.md`.
 - Read: copy a returned address exactly into `kt open ADDRESS` (add `--lean`, as in `kt --lean open ADDRESS`, for the tools' output: answer body only, with a notice leading yellow or brown leaves; `--lean` also works on question lookups, `find`, and `info`). `local:PATH`
   selects only the current project; `global:PATH` selects only global knowledge.
   A qualified read never falls back to another root. On a path typo, `kt open`
@@ -118,7 +118,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   produce no stdout or stderr by default (exit 0), without echoing either body. No-ops are
   also silent by default; `--print-revision` returns their committed hash on stdout. Dry-run shows the diff and failures report diagnostics. Accuracy and
   preservation remain agent obligations.
-  Growth beyond 500 body words exits 5 once; beyond 1,000 twice; beyond 2,000 three times. Rejections preserve the answer and hash; where possible, move atomic portions into referenced new leaves; see `what/determines/the/right/size/of/a/knowledge/leaf.md`. A short or shorter answer passes immediately; otherwise next changed answer may pass after the bounded rejections. Counters persist across calls; previews and no-ops consume no bounces. `--force` skips these rejections for scripts copying generated leaves from a source of truth; it is CLI-only. See `how/to/rewrite/a/knowledge/leaf.md` for storage and counting details.
+  **One leaf owns one thing or one relationship between things.** Split mixed answers even below 500 words. The hard ceiling is 500 whitespace-separated words of stored Markdown per leaf. Preserve facts and evidence by creating or reusing atomic owners. Link optional detail. Inline required answers with `![[address]]` on its own line. Relationships can themselves be atomic owners, so nest inlines as needed. Split the subject instead of squeezing the wording.
 - Renew: `kt renew ADDRESS HASH` (tool `knowledgetrees.renew`) records `checked_at` for the complete
   answer read at HASH, clears any brown, then re-runs that leaf's own proofs and leaves it green; exit 1 means a proof failed and it is brown. It is the only manual way to raise a status.
 - Help: `kt help` prints the command list; `kt help COMMAND` and

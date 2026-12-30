@@ -28,7 +28,7 @@ def check_replaced_while_waiting(base, root, env):
         ("replace", "original", ["--print-revision"]),
         ("replace", "changed", ["--dry-run"]),
         ("unlink", "changed", []),
-        ("symlink", "changed", ["--force"]),
+        ("symlink", "changed", []),
     ]:
         path.write_text("original")
         os.link(path, alias)
@@ -95,8 +95,7 @@ true
         alias = base / "SKILL.md"
         os.link(path, alias)
         inode = path.stat().st_ino
-        env = {**os.environ, "KT_GLOBAL_ROOT": str(base / "global"), "KT_CONFIG": str(base / "registry.json"),
-               "KT_REWRITE_STATE_DIR": str(base / "state")}
+        env = {**os.environ, "KT_GLOBAL_ROOT": str(base / "global"), "KT_CONFIG": str(base / "registry.json")}
 
         def run(*args, expected=0, content=None):
             result = subprocess.run([str(SCRIPT), *args], cwd=base, env=env,
@@ -172,9 +171,8 @@ true
         for invalid in ("", "---\nunclosed"):
             run("rewrite", "project:how/to/test.md", token, invalid, expected=2)
         run("rewrite", "project:missing.md", token, "answer", expected=2)
-        # Growth friction persists across CLI processes, but never changes a rejected leaf.
+        # Oversized proposals always fail without changing the leaf.
         long_leaf = root / "long.md"
-        other_leaf = root / "other.md"
         def words(count, word="knowledge"):
             return " ".join([word] * count) + "\n"
 
@@ -190,77 +188,19 @@ true
         grow(digest, 500)
         digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
         before = long_leaf.read_bytes()
-        bounced = grow(digest, 501, expected=5)
-        assert "1 of 1" in bounced.stderr and "at most 500 words" in bounced.stderr
-        assert "replace portions of this leaf with references to new leaves" in bounced.stderr
-        assert "distinct atomic portion" in bounced.stderr and "![[address]]" in bounced.stderr
-        assert "alone cannot repair mixed scope" in bounced.stderr
-        assert "knowledgetrees.add (or knowledgetrees.rewrite an existing owner)" in bounced.stderr
-        assert long_leaf.read_bytes() == before
-        grow(digest, 501)
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        grow(digest, 502, expected=5)
-        grow(digest, 500)
+        for count in (501, 501, 1001, 2001, 2001, 2001, 2001):
+            rejected = grow(digest, count, expected=5)
+            assert "hard limit 500" in rejected.stderr and "![[address]]" in rejected.stderr
+            assert long_leaf.read_bytes() == before
+        run("rewrite", "project:long.md", digest, words(501), "--dry-run", expected=5)
+        run("rewrite", "project:long.md", digest, words(501), "--force", expected=2)
         digest = seed(1000)
-        before = long_leaf.read_bytes()
-        for _ in range(2):
-            run("rewrite", "project:long.md", digest, words(1001), "--dry-run")
-        bounced = grow(digest, 1001, expected=5)
-        assert "1 of 2" in bounced.stderr and "frontier of knowledge" in bounced.stderr
-        assert long_leaf.read_bytes() == before
-        # Stale requests and unchanged no-ops do not consume the second rejection.
-        grow("0" * 64, 1002, expected=4)
-        grow(digest, 1000)
-        assert long_leaf.read_bytes() == before
-        # A hardlink alias shares the counter; another leaf does not.
+        grow(digest, 999, expected=5)
+        grow(digest, 1000, expected=5)
+        run("rewrite", "project:long.md", digest, words(1000), "--expires-every", "1d", expected=5)
         os.link(long_leaf, root / "long-alias.md")
-        other_leaf.write_text(words(1000))
-        other_digest = hashlib.sha256(other_leaf.read_bytes()).hexdigest()
-        grow(other_digest, 1001, expected=5, address="project:other.md")
-        bounced = grow(digest, 1002, expected=5, address="project:long-alias.md")
-        assert "2 of 2" in bounced.stderr and long_leaf.read_bytes() == before
-        grow(digest, 1002)
-        assert len(body(long_leaf.read_text()).split()) == 1002
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        assert "1 of 2" in grow(digest, 1003, expected=5).stderr
-        # A shorter body, still long, is accepted immediately and resets the cycle.
-        grow(digest, 1001)
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        assert "1 of 2" in grow(digest, 1002, expected=5).stderr
-        grow(digest, 999)
-        # Changed but equal-length answers pass unless a bounce cycle is active.
-        digest = seed(1500)
-        run("rewrite", "project:long.md", digest, words(1500, "current"))
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        grow(digest, 1501, expected=5)
-        assert "2 of 2" in grow(digest, 1500, expected=5).stderr
-        grow(digest, 1500)
-        # Very long proposals require three rejections; changing committed revision resets.
-        digest = seed(2000)
-        for attempt in range(1, 4):
-            assert f"{attempt} of 3" in grow(digest, 2001, expected=5).stderr
-        grow(digest, 2001)
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        grow(digest, 2002, expected=5)
-        long_leaf.write_text(words(2001, "external"))
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        assert "1 of 3" in grow(digest, 2002, expected=5).stderr
-        # Metadata-only changes bypass the guard and start a fresh revision.
-        run("rewrite", "project:long.md", digest, words(2001, "external"), "--expires-every", "1d")
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        assert "1 of 3" in grow(digest, 2002, expected=5).stderr
-        grow(digest, 1000)
-        # --force copies a generated answer past the guard in one call and leaves later edits guarded.
-        digest = seed(2000)
-        run("rewrite", "project:long.md", digest, words(2500), "--force")
-        assert len(body(long_leaf.read_text()).split()) == 2500
-        digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
-        assert "1 of 3" in grow(digest, 2501, expected=5).stderr
-        grow(digest, 1000)
-        # Both names share one bounce cycle and one winning revision. Distinct
-        # proposals let us verify the winner without assuming scheduling order.
-        digest = seed(1000)
-        candidates = [words(1001, f"writer-{i}") for i in range(6)]
+        grow(digest, 501, expected=5, address="project:long-alias.md")
+        candidates = [words(500, f"writer-{i}") for i in range(6)]
         start = Barrier(len(candidates), timeout=10)
 
         def compete(i):
@@ -274,16 +214,14 @@ true
             results = list(pool.map(compete, range(len(candidates))))
         codes = [r.returncode for r in results]
         diagnostics = [(r.returncode, r.stdout, r.stderr) for r in results]
-        assert sorted(codes) == [0, 4, 4, 4, 5, 5], diagnostics
-        for attempt in ("1 of 2", "2 of 2"):
-            assert any(r.returncode == 5 and attempt in r.stderr for r in results), diagnostics
+        assert sorted(codes) == [0, 4, 4, 4, 4, 4], diagnostics
         assert all(not r.stdout for r in results if r.returncode), diagnostics
         winner = codes.index(0)
         assert long_leaf.samefile(root / "long-alias.md")
         assert body(long_leaf.read_text()) == candidates[winner]
         committed = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
         assert results[winner].stdout == f"Revision: {committed}\n", diagnostics
-        assert "1 of 2" in grow(committed, 1002, expected=5).stderr
+        grow(committed, 501, expected=5)
         check_replaced_while_waiting(base, root, env)
         # Symlink aliases cannot be used for mutation; denied roots stay denied.
         (root / "alias.md").symlink_to(bare)

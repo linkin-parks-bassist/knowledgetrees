@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-26T08:23:49+11:00"
+revised_at: "2026-12-30T23:14:56+00:00"
 name: "knowledgetrees-maintenance"
 description: "Use for proof checks, root setup, stale knowledge, and task completion; bring affected trees to the current frontier and keep the plan to remaining steps."
 ---
@@ -166,9 +166,7 @@ from manual `checked_at`. Elapsed expiry makes them yellow until independently r
 Agents should add expiry metadata when a factual answer is liable to change. Do not
 add expiry merely because content cannot be mechanically or independently verified.
 
-Growth beyond 500 words requires one rejection, beyond 1,000 two, and beyond 2,000 three; severity uses the larger current/proposed body. During a cycle, long replacements that do not shrink consume the remaining rejections; after exhaustion they can pass. Answers of at most 500 words or shorter than the committed body pass immediately. Count whitespace-separated answer-body words, excluding generated metadata. Rejections preserve leaf and revision. Remove stale or log-shaped content; preserve valid knowledge. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming cannot repair mixed scope. Reconsider the whole answer before retrying; identical retries cannot demonstrate review. Length is a pressure signal, not a diagnosis.
-
-Dry runs and metadata-only or unchanged writes do not consume bounce attempts. See `how/to/rewrite/a/knowledge/leaf.md` for counter persistence and CLI/MCP error semantics.
+**One leaf owns one thing or one relationship between things.** Split mixed answers even below 500 words. The hard ceiling is 500 whitespace-separated words of stored Markdown per leaf. Preserve facts and evidence by creating or reusing atomic owners. Link optional detail. Inline required answers with `![[address]]` on its own line. Relationships can themselves be atomic owners, so nest inlines as needed. Split the subject instead of squeezing the wording.
 
 Have the original contents in context before editing a leaf. Full reads are always
 complete and return the revision hash; partial reads do not exist. Use `knowledgetrees.rewrite`
@@ -188,7 +186,7 @@ Ingest redundant documents section by section under
 after verified answer coverage and authorization. Broad enumeration is a last-resort
 retrieval diagnostic, or a bounded authorized migration audit, not routine orientation.
 
-Before finishing, complete the current-truth consistency gate for affected behavior and guidance. Account for every item in the affected-owner inventory and retain the negative-search terms used to look for superseded claims until those searches return no unexplained hits. Check that the central procedure and focused procedure owners were updated whenever their workflow changed, reusable discoveries reached their owners, relevant predicates passed, every encountered `kt` miss was classified, and absent answers were added or truthfully left unresolved. Also check that scope and provenance are truthful, roots are canonical, payloads are leaves, installed copies match their sources, and a representative sentence-derived route works. A test pass, green proof count, recent timestamp, zero byte drift, or structural audit result cannot by itself establish semantic freshness. Do not turn gardening judgments, atomicity, cohesion, or audit signals into automatic content rewrites. The explicit bounded growth guard requires reconsideration; it neither rewrites content automatically nor diagnoses stale knowledge.
+Before finishing, complete the current-truth consistency gate for affected behavior and guidance. Account for every item in the affected-owner inventory and retain the negative-search terms used to look for superseded claims until those searches return no unexplained hits. Check that the central procedure and focused procedure owners were updated whenever their workflow changed, reusable discoveries reached their owners, relevant predicates passed, every encountered `kt` miss was classified, and absent answers were added or truthfully left unresolved. Also check that scope and provenance are truthful, roots are canonical, payloads are leaves, installed copies match their sources, and a representative sentence-derived route works. A test pass, green proof count, recent timestamp, zero byte drift, or structural audit result cannot by itself establish semantic freshness. Do not turn gardening judgments, atomicity, cohesion, or audit signals into automatic content rewrites.
 
 ## Remove, move, and coalesce leaves
 

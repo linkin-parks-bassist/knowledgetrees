@@ -33,7 +33,7 @@ def main():
         project = root / "project"
         (project / ".knowledge").mkdir(parents=True)
         env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(root / "config.json"),
-               "KT_MCP_CLI": str(KT), "KT_REWRITE_STATE_DIR": str(root / "rewrite-state")}
+               "KT_MCP_CLI": str(KT)}
         subprocess.run([str(KT), "add", "what is the fixture", "Alpha line.\nBeta line.\nBeta line.\n"],
                        cwd=project, env=env, check=True, capture_output=True)
         address = "local:what/is/the/fixture.md"
@@ -59,30 +59,21 @@ def main():
         assert initialized["result"]["protocolVersion"] == "2025-03-26"
         assert "tools" in initialized["result"]["capabilities"]
         assert rpc("notifications/initialized", notify=True) is None
-        # CLI-owned growth friction surfaces as MCP errors without adding undo history.
-        growth_leaf = project / ".knowledge/growth.md"
-        growth_leaf.write_text(" ".join(["current"] * 1000) + "\n")
-        growth_revision = hashlib.sha256(growth_leaf.read_bytes()).hexdigest()
-        growth_answer = " ".join(["current"] * 1001) + "\n"
-        for attempt in (1, 2):
-            error, text = tool("rewrite", address="local:growth.md", revision=growth_revision,
-                               answer=growth_answer)
-            assert error and f"{attempt} of 2" in text and "log-shaped" in text
-            assert hashlib.sha256(growth_leaf.read_bytes()).hexdigest() == growth_revision
-        error, text = tool("undo", address="local:growth.md")
-        assert error and "nothing to undo" in text
-        error, text = tool("rewrite", address="local:growth.md", revision=growth_revision,
-                           answer=growth_answer)
-        assert not error and "Revision:" in text
-        error, text = tool("undo", address="local:growth.md")
-        assert not error and len(growth_leaf.read_text().split("---\n\n", 1)[1].split()) == 1000
-        # An answer cannot smuggle the CLI-only --force flag past the growth guard.
-        growth_leaf.write_text(" ".join(["current"] * 1000) + "\n")
-        growth_revision = hashlib.sha256(growth_leaf.read_bytes()).hexdigest()
-        error, text = tool("rewrite", address="local:growth.md", revision=growth_revision,
-                           answer="--force " + " ".join(["current"] * 1001))
-        assert error and "1 of 2" in text
-        growth_leaf.unlink()
+        limit_leaf = project / ".knowledge/limit.md"
+        limit_leaf.write_text("original")
+        revision = hashlib.sha256(limit_leaf.read_bytes()).hexdigest()
+        for preview in (True, False, False, False, False):
+            for name, args in (("rewrite", dict(address="local:limit.md", revision=revision)),
+                               ("add", dict(question="what is oversized", scope="local"))):
+                error, text = tool(name, **args, answer="word " * 501, dry_run=preview)
+                assert error and "hard limit 500" in text, text
+                assert limit_leaf.read_text() == "original"
+                assert not (project / ".knowledge/what/is/oversized.md").exists()
+        error, text = tool("undo", address="local:limit.md")
+        assert error
+        error, text = tool("rewrite", address="local:limit.md", revision=revision, answer="word " * 500)
+        assert not error, text
+        limit_leaf.unlink()
         assert rpc("ping")["result"] == {}
         names = {t["name"] for t in rpc("tools/list")["result"]["tools"]}
         assert names == {"info", "lookup", "find", "grep", "read", "rewrite", "undo",
@@ -979,7 +970,7 @@ def test_rewrite_receipt_race():
         (root / "config.json").write_text(json.dumps({"roots": {
             "global": {"path": str(global_root), "access": "allow"}}}))
         env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(root / "config.json"),
-               "KT_MCP_CLI": str(KT), "KT_REWRITE_STATE_DIR": str(root / "rewrite-state")}
+               "KT_MCP_CLI": str(KT)}
         leaf = project / ".knowledge/test.md"
         leaf.write_text("---\nstatus: green\n---\n\nBefore.\n")
         server = subprocess.Popen([str(SERVER)], cwd=project, env=env, text=True,

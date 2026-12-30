@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-19T13:59:21+00:00"
+revised_at: "2026-12-30T23:13:52+00:00"
 ---
 
 Run `python3 -B tests/test-install.py`. Native MCP registrations are checked directly, including legacy Python-command migration and idempotency in Codex, both OpenCode layouts, and Copilot. It uses temporary target homes and checks dry-run and consent behavior, knowledge installation, orientation preservation, legacy `AGENTS.md` cleanup, configuration merging in both OpenCode layouts (an existing V2 document with `mcp.servers`, `permissions`, `plugins` and `skills` wins over a V1 leftover), idempotency, conflict refusal, forced replacement, proof execution, and hardlink identity. Knowledge-tree skill entry points must exist in the shared `.agents` catalog and Claude Code's `.claude` catalog; Codex-local copies and their exact explicit registrations must be absent. The test also runs `sync-kt-instructions.py` against the temporary home to ensure instruction refresh cannot recreate retired Codex-local copies.
@@ -17,6 +17,6 @@ Use an isolated installer home with a disposable project, fixture-only root poli
 
 Codex 0.178.0, Claude Code 2.1.337, OpenCode 2.4.5 and Copilot CLI 1.0.125 each exposed all 23 tools and one entry per knowledge-tree skill. Each delivered a maintenance follow-up on an unmaintained turn, skipped another on immediate resume, and returned `Created.` for a real `add` without a follow-up when the call was visible. Copilot can finish before the transcript flushes. The hook guide owns that limitation. See [[how/to/inject/project/orientation/at/startup.md]] for startup limits.
 
-Fresh stdio clients verified tight reference budgets, structured source and access results, inline rendering and rename repair, chained revisions, lifecycle changes, growth bounces, immediate shorter replacements, guarded combine, registration and elicited grants with revocation. The actor checks distinguish two working directories from an unclaimed client in the same directory. Noninteractive Codex cancelled elicitation. A fixture instruction explicitly authorizing project access allowed `access_confirm` to consume the pending request. Status showed a project grant and revocation restored ask. This evidence leaves interactive Codex prompt visibility unresolved.
+Fresh stdio clients verified tight reference budgets, structured source and access results, inline rendering and rename repair, chained revisions, lifecycle changes, the hard 500-word limit, guarded combine, registration and elicited grants with revocation. The actor checks distinguish two working directories from an unclaimed client in the same directory. Noninteractive Codex cancelled elicitation. A fixture instruction explicitly authorizing project access allowed `access_confirm` to consume the pending request. Status showed a project grant and revocation restored ask. This evidence leaves interactive Codex prompt visibility unresolved.
 
 Audit fixtures verify byte preservation and exact core-path exemptions. The live scheduler, queue and event corpus returned zero flags across 182 scanned leaves. Audit signals guide review and never trigger automatic rewrites.

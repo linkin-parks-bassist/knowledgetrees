@@ -26,8 +26,7 @@ def main():
             "global": {"path": str(global_root), "access": "allow"}}}))
         env = {**os.environ, "HOME": str(home), "KT_CONFIG": str(config),
                "KT_GLOBAL_ROOT": str(global_root), "NO_COLOR": "1",
-               "KT_ACCESS_STATE_DIR": str(base / "access"),
-               "KT_REWRITE_STATE_DIR": str(base / "rewrites")}
+               "KT_ACCESS_STATE_DIR": str(base / "access")}
 
         def run(*args, expected=0, content=None, cwd=None):
             result = subprocess.run([str(KT), *args], cwd=cwd or project, env=env,
@@ -53,6 +52,26 @@ def main():
 
         info, _ = as_json("info", "--no-prove", "--json")
         assert "Canonical procedure." in info["text"] and "Project orientation." in info["text"]
+
+        oversized = "word " * 501
+        empty = base / "empty"
+        empty.mkdir()
+        run("init", oversized, cwd=empty, expected=5)
+        assert not (empty / ".knowledge").exists()
+        run("add", "what is excess", "-", "--local", content=oversized, expected=5)
+        run("add", "what is excess", "word " * 498, "--local", "--unresolved",
+            "--blocker", "missing", "--next-check", "investigate", expected=5)
+        assert not leaf_path("local:what/is/excess.md").exists()
+        full, _ = as_json("add", "what is full", "word " * 500, "--local", "--json")
+        small, _ = as_json("add", "what is tiny", "word", "--local", "--json")
+        run("undo", full["address"], "--before", "-", content=oversized, expected=5)
+        for flags in ([], ["--dry-run"]):
+            run("combine", full["address"], small["address"], "-o", "local:overflow.md",
+                *flags, expected=5)
+            assert not leaf_path("local:overflow.md").exists()
+        for entry in (full, small):
+            assert digest(leaf_path(entry["address"])) == entry["revision"]
+            run("rm", entry["address"], "--expect", entry["revision"])
 
         preview, _ = as_json("add", "what is json dry", "Dry body.", "--local",
                              "--dry-run", "--json")

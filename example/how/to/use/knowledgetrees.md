@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-29T15:43:39+00:00"
+revised_at: "2026-12-30T23:14:10+00:00"
 name: "knowledgetrees"
 description: "Initialize once; use knowledge trees as the sole maintained knowledge source for their scope."
 ---
@@ -29,7 +29,7 @@ Place a directive on its own line:
 
 Unqualified paths select the containing root; `global:` or a registered root qualifier selects another root. Whole reads insert the answer at that line with visible source-address and revision boundaries, preserving provenance and imported verification notices. Nested inlines work; cycles stop explicitly. Ordinary Markdown links and `[[address]]` remain references for optional detail; `knowledgetrees.read(refs=1)` also appends them whole within a byte budget.
 
-Edit structured `source` or use `knowledgetrees.read(raw=true)`, preserving directives. Checks, proofs, audits and growth limits inspect stored source without following inlines. Inline material needed to answer this leaf's question; each imported owner retains its own verification responsibility. Syntax, access and move safety: `how/to/inline/knowledge/leaves.md`.
+Edit structured `source` or use `knowledgetrees.read(raw=true)`, preserving directives. Checks, proofs, audits and word counts inspect stored source without following inlines. Inline material needed to answer this leaf's question; each imported owner retains its own verification responsibility. Syntax, access and move safety: `how/to/inline/knowledge/leaves.md`.
 
 ## Start
 
@@ -41,7 +41,7 @@ The startup hook injects proof-free `kt info --no-prove` output at startup and l
 
 When you have the knowledgetrees MCP tools (`knowledgetrees.NAME` here; harnesses add their own prefix, as in `mcp__knowledgetrees__read`), use them instead of the `kt` shell command, and never read `.knowledge` files with `cat`, `grep`, or `find`. A leaf is always read whole: there are no partial reads, ranges, paging, or truncation in MCP or kt. Search excerpts select a candidate and are not reads. Whole reads return the rendered answer and stored `Revision:` hash, plus structured unexpanded `source`. `knowledgetrees.rewrite` advances an existing answer: supply that hash and the complete current answer; stale hashes fail. `knowledgetrees.add` establishes a missing answer. Use `knowledgetrees.audit` to surface structurally suspect bodies for judgment; it skips core operating-instruction paths listed in `how/to/use/kt.md`. Keep leaves short enough to rewrite whole. Use the shell only when the tools are unavailable.
 
-Growth beyond 500 body words bounces once; beyond 1,000 twice; beyond 2,000 three times. Where possible, replace portions with `![[address]]` inlines or links to new leaves, each owning a distinct atomic portion. See `what/determines/the/right/size/of/a/knowledge/leaf.md` for safe splitting; trimming cannot repair mixed scope. Remove stale content while preserving valid knowledge. Short or shorter answers pass immediately; remaining growth can pass after the bounded rejections. Rejections preserve the leaf and revision, persist across calls, and do not change lifecycle status. Dry runs, unchanged no-ops, and metadata-only changes consume no attempts. See `how/to/rewrite/a/knowledge/leaf.md` for the precise contract.
+**One leaf owns one thing or one relationship between things.** Split mixed answers even below 500 words. The hard ceiling is 500 whitespace-separated words of stored Markdown per leaf. Preserve facts and evidence by creating or reusing atomic owners. Link optional detail. Inline required answers with `![[address]]` on its own line. Relationships can themselves be atomic owners, so nest inlines as needed. Split the subject instead of squeezing the wording.
 
 No notice means green. A yellow notice means the leaf is unverified: check its claims against current evidence, then call `knowledgetrees.renew ADDRESS`, your statement that you verified the whole leaf and it is accurate (it requires a whole-leaf read or successful rewrite this session), or repair it with `knowledgetrees.rewrite`.
 

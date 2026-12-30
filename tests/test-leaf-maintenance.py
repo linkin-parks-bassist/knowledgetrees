@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory(prefix="kt-maintenance-") as temporary:
     blocked.rmdir()
     # Concurrent source changes after destination save are retained.
     race_source = root / "what/is/racing.md"
-    race_source.write_text("---\nstatus: green\n---\n\n" + "word " * 6_000_000)
+    race_source.write_text("---\nstatus: green\n---\n\n" + ("w" * 59_999 + " ") * 500)
     changed_output = root / "what/is/changed.md"
     def mutate_source():
         deadline = time.monotonic() + 30

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-11-21T01:04:34+11:00"
+revised_at: "2026-12-30T23:14:10+00:00"
 ---
 
 Compose answers by inlining focused canonical owners. Short stored sources reuse current answers with visible owner/revision provenance; ordinary links suit optional detail.
@@ -24,7 +24,7 @@ Ordinary Markdown links and plain `[[address]]` references remain unexpanded unl
 
 Expansion fails explicitly beyond 32 nested edges, 128 directives, or a 4 MiB expansion budget; it never silently truncates. A raw whole read remains available.
 
-Checks, proof execution, lifecycle status, structural audit, growth guards, grep and ranked search inspect stored source only. They neither follow nor validate inline dependencies.
+Checks, proofs, lifecycle, audits, word counts and searches use stored source only. Each inline owner is verified independently.
 
 ## Moves and removal
 
