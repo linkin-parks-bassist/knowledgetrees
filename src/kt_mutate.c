@@ -3492,6 +3492,12 @@ static int run_proof(const char *command, const char *script,
         close(out_pipe[1]);
         close(err_pipe[0]);
         close(err_pipe[1]);
+        /* Proofs must not consume the caller's input or MCP requests. */
+        int input = open("/dev/null", O_RDONLY);
+        if (input < 0 || dup2(input, STDIN_FILENO) < 0)
+            _exit(127);
+        if (input != STDIN_FILENO)
+            close(input);
         if (chdir(directory) != 0)
             _exit(127);
         /* --norc does not disable BASH_ENV in noninteractive shells.

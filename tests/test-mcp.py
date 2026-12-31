@@ -530,6 +530,9 @@ def main():
         error, text = tool("prove", scope="local", stamp=True)
         assert not error
         bad = project / ".knowledge" / "diagnostic.md"
+        bad.write_text("Noninteractive fixture.\n\nProof:\n\n```sh\nif read -r line; then exit 1; fi\n```\n")
+        error, text = tool("prove", scope="local", tokens=["diagnostic"], timeout=1, stamp=False)
+        assert not error and "1 valid" in text and "SUCCESS" in text, text
         bad.write_text("Failure fixture.\n\nProof:\n\n```sh\necho MCP_CAUSE >&2\nexit 17\n```\n")
         error, text = tool("prove", scope="local", tokens=["diagnostic"], stamp=False)
         assert not error and "local:diagnostic.md line=" in text and "exit 17; stderr tail: MCP_CAUSE" in text

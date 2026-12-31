@@ -58,6 +58,21 @@ with tempfile.TemporaryDirectory(prefix="proof-duplicate-test-") as temporary:
     assert result.returncode == 2 and "no-such-tree" in result.stderr, result
     assert not result.stdout and (project / "runs").read_text() == "ok\nok\n"
 
+with tempfile.TemporaryDirectory(prefix="proof-stdin-test-") as temporary:
+    root = Path(temporary) / ".knowledge"
+    root.mkdir()
+    (root / "stdin.md").write_text(
+        "Noninteractive proof.\n\nProof:\n\n```python\n"
+        "import sys\nassert sys.stdin.read() == ''\n```\n")
+    with tempfile.TemporaryFile() as caller:
+        caller.write(b"next caller record\n")
+        caller.seek(0)
+        result = subprocess.run([*COMMAND, "--local", "--no-stamp"], cwd=root.parent,
+                                stdin=caller, capture_output=True, text=True,
+                                env={**os.environ, "KT_CONFIG": str(root.parent / "access.json")})
+        assert caller.read() == b"next caller record\n", result
+        assert result.returncode == 0 and "1 valid" in result.stdout, result
+
 with tempfile.TemporaryDirectory(prefix="proof-shell-test-") as temporary:
     root = Path(temporary) / ".knowledge"
     root.mkdir()
