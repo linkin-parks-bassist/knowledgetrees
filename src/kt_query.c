@@ -344,6 +344,7 @@ typedef struct {
     int pretty;
     int lean;
     const kt_access_view_t *view;
+    char *authorized_selector;
     kt_access_config_t config;
     int config_loaded;
     kt_roots_t aliases;
@@ -417,6 +418,7 @@ static void session_end(kt_query_session *session)
         kt_roots_free(&session->discovered);
     if (session->config_loaded)
         kt_access_config_free(&session->config);
+    free(session->authorized_selector);
     if (session->owns_cache)
         kt_cache_free(session->cache);
     memset(session, 0, sizeof(*session));
@@ -645,8 +647,12 @@ static int session_allows_canonical(kt_query_session *session,
             best_parts = parts;
         }
     }
-    return best != SIZE_MAX &&
-           session->view->decisions[best].policy == KT_ACCESS_ALLOW;
+    if (best != SIZE_MAX)
+        return session->view->decisions[best].policy == KT_ACCESS_ALLOW;
+    /* An explicitly authorized directory may not be in the discovery
+     * catalog. Never override a catalog decision, including nested denials. */
+    return session->authorized_selector != NULL &&
+           kt_path_is_relative_to(path, session->authorized_selector);
 }
 
 static int session_allows(kt_query_session *session, const char *path)
@@ -3753,6 +3759,8 @@ static int select_leaf_roots(kt_query_session *session, int local, int global,
                 status = -1;
             } else {
                 free(identity);
+                session->authorized_selector = root;
+                root = NULL;
             }
         }
         kt_roots_free(&available);

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-02T09:39:45+00:00"
+revised_at: "2027-01-01T16:40:57+00:00"
 ---
 
 Run `./install` from a complete checkout using Python 3. Native C11 binaries require Linux and SQLite 3 (`libsqlite3.so.0`). Rebuild with `make` using GCC and Make when bundled binaries are incompatible. Preview the targets without
@@ -16,12 +16,7 @@ writes to `~/.knowledge/**`, and possible model-provider exposure are disclosed.
 Edits to `.agents/**` remain approval-gated. Declining or EOF cancels without changes.
 Read `how/to/allow/knowledge-tree/access/in/opencode.md` for permission semantics.
 
-Startup hooks inject proof-free `kt info --no-prove` output once for a fresh
-session without requiring a separate agent-side proof sweep. Project proof commands never execute inside the hook. Claude Code, which
-drops hook context past roughly 10,000 characters, instead receives an instruction
-to run `knowledgetrees.info` directly when the output is larger. The loaded procedure remains
-active across messages, turns, and tasks; it is not reloaded for each task.
-Compatibility skills remain available if a hook is unavailable.
+Startup hooks inject proof-free `kt info --no-prove`. See [[how/to/use/knowledgetree/hooks.md]] for lifecycle refreshes and the Claude Code size fallback.
 
 The installer retains a skill-shaped entry point for compatibility and explicit fallback. It creates
 `~/.agents/skills/knowledgetrees/SKILL.md`,

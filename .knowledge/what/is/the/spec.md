@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-30T23:14:09+00:00"
+revised_at: "2027-01-01T16:36:46+00:00"
 ---
 
 The public system ships `tools/kt`, `tools/kt-mcp`, harness hooks/adapters, an installer, regression tests, a private operational `.knowledge/` tree, and a distributable `example/` tree. The example orientation stays empty. Public content contains no private host, customer, or owner-identifying material.
@@ -9,7 +9,7 @@ Each leaf answers one question about a thing or relationship. Replace stale mate
 
 Nonempty leaves use validated flat Markdown front matter. Automated fields are lifecycle status and `revised_at`; optional expiry, `checked_at`, and reviewed `verifiable` metadata follow the documented lifecycle rules. Whole-body rewrites require the whole-read SHA-256, preserve omitted metadata and return reusable revisions. Under lock, even previews and no-ops reject stale revisions and replaced paths.
 
-Expiry triggers whole-answer review of volatile claims. Green alone cannot verify prose. Report brown immediately and stop for reconciliation. Read-only audit exempts core instruction paths and flags bodies over 1,000 words or at least six dates for judgment without changing status.
+Expiry triggers whole-answer review of volatile claims. Green alone cannot verify prose. Report brown immediately and stop for reconciliation. Read-only audit exempts core instruction paths and flags bodies over 500 whitespace-separated words of stored Markdown or at least six dates for judgment without changing status.
 
 The CLI owns discovery, retrieval, mutations, registration, verification, permissions, and help. `kt add` is the sole creation command; the archival `capture` alias is absent. After misses, locate and update the owner or establish an investigated answer before unrelated work.
 

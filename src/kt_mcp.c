@@ -2352,7 +2352,7 @@ combine_done:
         goto fail;
     if (append_tool(tools, make_tool(
             "audit", "Audit leaf shape",
-            "Read-only structural audit of answer bodies, excluding core kt operating-instruction paths. Reports leaves over 1,000 words as suspect and leaves containing "
+            "Read-only structural audit of answer bodies, excluding core kt operating-instruction paths. Reports leaves over 500 whitespace-separated words of stored Markdown as suspect and leaves containing "
             "six or more date-shaped strings as quite-suspect. These are review signals, never lifecycle states or diagnoses. Current "
             "machine-state, scheduling, queue, event, and protocol-version leaves may legitimately contain dates and must "
             "not be rewritten merely because they are reported.",

@@ -326,8 +326,10 @@ coverage; the engine cannot detect an uncovered sentence.
 `kt status` lists non-green leaves without executing proofs. An accessible empty
 tree returns zero counts; an unknown label is a selector error. `kt audit` skips the
 core kt operating-instruction paths listed in the CLI reference and separately
-flags bodies over 1,000 words as `suspect` and bodies containing six or more date-shaped strings as
-`quite-suspect`. Audit is read-only: these are review signals, not diagnoses or
+flags bodies over 500 whitespace-separated words of stored Markdown as
+`suspect`. Six or more date-shaped strings take precedence as `quite-suspect`.
+The count excludes front matter and counts a standalone `![[path/to/leaf.md]]`
+as one word without reading its target. Audit is read-only: these are review signals, not diagnoses or
 lifecycle states. Dates in current schedules, queues, events, machine state, and
 protocol identifiers may be legitimate.
 
@@ -545,12 +547,15 @@ belongs in `.knowledge/`; reusable distributable guidance belongs in `example/`.
 The public [`example/where/am/i.md`](example/where/am/i.md) is deliberately empty
 for adopters and is not this project's orientation.
 
-Rebuild the executables, then run all regression suites from the checkout:
+Rebuild the executables, then run all regression suites from the checkout.
+The standalone fixtures need their own synthetic identities, so isolate the
+test subprocesses from the launcher's session identifiers:
 
 ```bash
 make
 for suite in tests/test-*.py; do
-    python3 -B "$suite" || exit
+    env -u OPENCODE_SESSION_ID -u CODEX_THREAD_ID -u COINTOS_OPENCODE_SESSION \
+        -u KT_SESSION_ID -u KT_ACTOR -u KT_AGENT_PROCESS python3 -B "$suite" || exit
 done
 node tests/test-opencode-hooks.mjs
 ```

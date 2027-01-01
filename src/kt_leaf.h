@@ -52,8 +52,8 @@ extern "C" {
 #define KT_LEAF_REFS_DEFAULT_BUDGET (200u * 1024u)
 #define KT_LEAF_REFS_MAX_BUDGET (1024u * 1024u)
 
-/* Audit thresholds (tools/kt AUDIT_*). */
-#define KT_LEAF_AUDIT_WORD_LIMIT 1000
+/* Shared write and audit ceiling, plus the advisory date threshold. */
+#define KT_LEAF_WORD_LIMIT 500
 #define KT_LEAF_AUDIT_DATE_MIN 6
 
 /* Generated marker strings. */
@@ -303,13 +303,13 @@ int kt_leaf_audit_is_canonical(const char *relative_path);
 
 /*
  * Cheap structural audit of a leaf body.  Canonical paths are immediately
- * exempt.  Bodies with at most 1000 words and fewer than 6 dates are clean;
- * >= 6 dates is quite-suspect, otherwise > 1000 words is suspect.
+ * exempt.  Bodies with at most 500 words and fewer than 6 dates are clean;
+ * >= 6 dates is quite-suspect, otherwise > 500 words is suspect.
  */
 int kt_leaf_audit(const char *relative_path, const char *body,
                   kt_leaf_audit_result *result, kt_leaf_error *error);
 
-/* Unicode-aware approximation of BODY_WORDS.findall(body). */
+/* Count whitespace-separated tokens of stored Markdown, before rendering. */
 int kt_leaf_word_count(const char *body, size_t *count, kt_leaf_error *error);
 
 /* DATE_SHAPES.findall(body) count and (optional) distinct examples. */

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-30T23:14:10+00:00"
+revised_at: "2027-01-01T16:40:57+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -62,7 +62,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
 - Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT] --confirm` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped `find`/`grep` without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with reasons and counts, without running proofs or writing anything. An accessible root with no readable nonempty leaves returns zero counts. If a label is unknown, check `kt roots` in the same registry.
 - Undo: `kt undo ADDRESS --before FILE` restores a saved answer body without front matter. Use `--before -` for stdin, `--revision HASH` to guard against later edits, and `--dry-run` to preview. `knowledgetrees.undo` uses the MCP server's own session history instead.
-- Structural audit: `kt audit [--local|--global|--root ROOT]` scans answer bodies without writing, excluding the core operating-instruction paths listed below. More than 1,000 words is `suspect`; six or more ISO or written date-shaped strings are `quite-suspect`. These labels request classification and never change lifecycle state or diagnose poisoning. Dates are legitimate in current machine state, schedules, queues, event records, and protocol/version identifiers; do not rewrite those merely because they are reported.
+- Structural audit: `kt audit [--local|--global|--root ROOT]` scans answer bodies without writing, excluding the core operating-instruction paths listed below. More than 500 whitespace-separated words of stored Markdown is `suspect`; six or more ISO or written date-shaped strings are `quite-suspect`. These labels request classification and never change lifecycle state or diagnose poisoning. Dates are legitimate in current machine state, schedules, queues, event records, and protocol/version identifiers; do not rewrite those merely because they are reported.
   The exact root-relative audit exemptions are:
 
   - `how/to/use/knowledgetrees.md`

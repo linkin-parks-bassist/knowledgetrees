@@ -183,11 +183,14 @@ true
         def grow(token, count, expected=0, address="project:long.md", **options):
             return run("rewrite", address, token, words(count), expected=expected, **options)
 
-        # The 500-word boundary is independent of the 1,000-word audit threshold.
+        # Audit and rewrite share the same whitespace boundary.
         digest = seed(499)
         grow(digest, 500)
         digest = hashlib.sha256(long_leaf.read_bytes()).hexdigest()
         before = long_leaf.read_bytes()
+        unicode_body = "a/b_c.md\t**\u00a0→\u2003`fn(x)`\n" * 125 + "extra"
+        rejected = run("rewrite", "project:long.md", digest, unicode_body, expected=5)
+        assert "501 words" in rejected.stderr and long_leaf.read_bytes() == before
         for count in (501, 501, 1001, 2001, 2001, 2001, 2001):
             rejected = grow(digest, count, expected=5)
             assert "hard limit 500" in rejected.stderr and "![[address]]" in rejected.stderr

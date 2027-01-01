@@ -208,6 +208,14 @@ def main():
         assert audit[0].startswith("quite-suspect\tlocal:other/how/to/use/knowledgetrees.md")
         assert audit[2].startswith("suspect\tlocal:what/is/long.md\twords=1006\tdates=5")
         assert audit[-1].endswith("suspect=1 quite-suspect=2")
+        boundary = long.with_name("boundary.md")
+        source = ("a/b_c.md\t**\u00a0→\u2003`fn(x)`\n" * 125)
+        assert len(source.split()) == 500
+        boundary.write_text(source)
+        assert "boundary.md" not in kt("audit", "--local")
+        boundary.write_text(source + "![[what/is/long.md]]\n")
+        assert "suspect\tlocal:what/is/boundary.md\twords=501\tdates=0" in kt("audit", "--local")
+        boundary.unlink()
         assert "dated.md" not in kt("audit", "--global")
         assert kt("audit", "--global").strip() == "scanned=1 suspect=0 quite-suspect=0"
         assert not any(relative in "\n".join(audit) for relative in canonical_paths if relative != "how/to/use/knowledgetrees.md")

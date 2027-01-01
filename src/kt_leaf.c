@@ -2538,8 +2538,7 @@ static size_t kt_utf8_codepoint(const char *text, uint32_t *codepoint)
  * Approximation of Python's Unicode [^\W_] (word characters except
  * underscore).  It covers Latin, Greek, Cyrillic, Hebrew, Arabic, Indic,
  * South-East Asian, kana, CJK and Hangul letters/digits, while excluding
- * general/aesthetic punctuation such as the right single quote that
- * BODY_WORDS treats as a word separator.
+ * punctuation for date boundary checks.
  */
 static int kt_unicode_word(uint32_t codepoint)
 {
@@ -2621,68 +2620,32 @@ static int kt_word_before(const char *text, size_t position)
     return kt_word_at(text, start, &width);
 }
 
-/* Return 1 for a body word character and its UTF-8 width. */
-static int kt_body_word_at(const char *body, size_t position, size_t *width)
+/* Unicode whitespace as recognized by Python str.split(), independent of locale. */
+static int kt_word_space(uint32_t c)
 {
-    uint32_t codepoint;
-    unsigned char first = (unsigned char)body[position];
-    size_t length;
-    if (first >= 0x80u && first < 0xc0u) {
-        *width = 1;
-        return 0;
-    }
-    length = kt_utf8_codepoint(body + position, &codepoint);
-    *width = length;
-    if (length == 1 && first >= 0x80u) {
-        /* Invalid UTF-8: treat the byte as a word rather than stalling. */
-        return 1;
-    }
-    return kt_unicode_word(codepoint);
-}
-
-static int kt_apostrophe_at(const char *body, size_t position)
-{
-    return (unsigned char)body[position] == 0xe2u &&
-           body[position + 1] != '\0' &&
-           (unsigned char)body[position + 1] == 0x80u &&
-           body[position + 2] != '\0' &&
-           (unsigned char)body[position + 2] == 0x99u;
+    return (c >= 0x09 && c <= 0x0d) || (c >= 0x1c && c <= 0x20) ||
+           c == 0x85 || c == 0xa0 || c == 0x1680 ||
+           (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 ||
+           c == 0x202f || c == 0x205f || c == 0x3000;
 }
 
 int kt_leaf_word_count(const char *body, size_t *count, kt_leaf_error *error)
 {
-    size_t position = 0;
     size_t total = 0;
+    int inside = 0;
 
     if (body == NULL || count == NULL) {
         return kt_leaf_error_set(error, KT_LEAF_ERR_INVALID,
                                  "body is required");
     }
-    while (body[position] != '\0') {
-        size_t width = 0;
-        if (kt_body_word_at(body, position, &width)) {
+    while (*body) {
+        uint32_t c;
+        body += kt_utf8_codepoint(body, &c);
+        if (kt_word_space(c)) {
+            inside = 0;
+        } else if (!inside) {
+            inside = 1;
             total++;
-            while (kt_body_word_at(body, position, &width)) {
-                position += width;
-            }
-            for (;;) {
-                int separator = body[position] == '\'' || body[position] == '-';
-                size_t advance = separator ? 1 : 0;
-                if (!separator && kt_apostrophe_at(body, position)) {
-                    separator = 1;
-                    advance = 3;
-                }
-                if (!separator ||
-                        !kt_body_word_at(body, position + advance, &width)) {
-                    break;
-                }
-                position += advance;
-                while (kt_body_word_at(body, position, &width)) {
-                    position += width;
-                }
-            }
-        } else {
-            position += width;
         }
     }
     *count = total;
@@ -3038,7 +3001,7 @@ int kt_leaf_audit(const char *relative_path, const char *body,
     }
     result->date_count = count;
     if (count < KT_LEAF_AUDIT_DATE_MIN &&
-            result->word_count <= KT_LEAF_AUDIT_WORD_LIMIT) {
+            result->word_count <= KT_LEAF_WORD_LIMIT) {
         result->severity = KT_LEAF_AUDIT_CLEAN;
     } else if (count >= KT_LEAF_AUDIT_DATE_MIN) {
         result->severity = KT_LEAF_AUDIT_QUITE_SUSPECT;

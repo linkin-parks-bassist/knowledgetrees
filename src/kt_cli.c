@@ -572,7 +572,7 @@ static const command_help COMMAND_HELP[] = {
       "  --json                emit machine-readable output\n" },
     { "audit",
       "usage: kt audit [-h] [--local | --global | --root ROOT] [--json]",
-      "flag structurally suspect bodies, excluding core kt operating instructions",
+      "flag stored bodies over 500 whitespace-separated words or with six or more dates, excluding core kt operating instructions",
       "  --local               scan only the current directory's .knowledge\n"
       "  --global              scan only the global knowledge root\n"
       "  --root ROOT           scan one accessible knowledge-root label or directory\n"

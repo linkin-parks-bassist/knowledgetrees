@@ -52,6 +52,21 @@ def main():
         config.write_text(json.dumps(current))
         assert 'Fresh actor' in command('open', 'fresh:answer.md', actor='coin')
         command('open', 'fresh:answer.md', expected=3)
+        # An explicit authorized path need not be registered. Its nested
+        # private root must still be excluded from every inventory scan.
+        explicit = base / 'specimen'
+        nested = explicit / 'restricted'
+        nested.mkdir(parents=True)
+        (explicit / 'visible.md').write_text('fixtureword ' * 501)
+        (nested / 'hidden.md').write_text('fixtureword ' * 600)
+        current['roots']['restricted'] = {'path': str(nested), 'access': 'force-private'}
+        config.write_text(json.dumps(current))
+        for args in [('audit',), ('find', 'fixtureword'), ('grep', 'fixtureword')]:
+            report = command(*args, '--root', str(explicit), actor='coin')
+            assert 'visible.md' in report and 'hidden.md' not in report, report
+            if args == ('audit',):
+                assert 'words=501' in report and 'scanned=1 ' in report
+        command('audit', '--root', str(explicit), actor='another-bot', expected=3)
         # Ordinary root denial and forced privacy remain stronger than actor authority.
         for policy in ('deny', 'force-private'):
             current['roots']['vault']['access'] = policy; config.write_text(json.dumps(current))

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-30T23:14:56+00:00"
+revised_at: "2027-01-01T16:40:57+00:00"
 name: "knowledgetrees-maintenance"
 description: "Use for proof checks, root setup, stale knowledge, and task completion; bring affected trees to the current frontier and keep the plan to remaining steps."
 ---
@@ -152,7 +152,7 @@ before adding an answer or creating a proof. Hook behavior is explained in
 `how/to/use/knowledgetree/hooks.md`: a turn-end hook asks for a maintenance pass with
 this procedure, at most once per five minutes per session, unless the turn already
 maintained the tree. That reminder does not replace agent
-judgment. Run `knowledgetrees.audit` on affected roots; inspections use stored source without following inlines. It skips core kt operating-instruction paths (listed in `how/to/use/kt.md`) in every root; status and proofs still inspect those leaves. For other leaves: bodies over 1,000 words are suspect and
+judgment. Run `knowledgetrees.audit` on affected roots; inspections use stored source without following inlines. It skips core kt operating-instruction paths (listed in `how/to/use/kt.md`) in every root; status and proofs still inspect those leaves. For other leaves: bodies over 500 whitespace-separated words of stored Markdown are suspect and
 bodies containing six or more date-shaped strings are quite-suspect. These are inspection signals only; they never
 change lifecycle status or justify a mechanical rewrite. Dates are expected in some
 current operational answers, including machine state, schedules, queues, event records,

@@ -437,13 +437,37 @@ def main():
         assert not error and bake not in text
         audit_leaf = project / ".knowledge/what/is/audit-fixture.md"
         audit_leaf.parent.mkdir(parents=True, exist_ok=True)
-        audit_leaf.write_text("---\nstatus: green\n---\n\n" + "Current on 2026-09-30.\n" * 6)
+        # Six dates surface a short source; changing the inline target must not
+        # affect its count. The old punctuation scanner reported 334, not 213.
+        child = audit_leaf.with_name("child.md")
+        child.write_text("expanded " * 450)
+        source = ("a/b " * 112 + "word " * 92 + "2026-09-30 " * 6 +
+                  "\n" + "![[what/is/child.md]]\n" * 3)
+        assert len(source.split()) == 213
+        audit_leaf.write_text("---\nstatus: green\n---\n\n" + source)
         canonical_leaf = project / ".knowledge/how/to/use/knowledgetrees.md"
         canonical_leaf.parent.mkdir(parents=True, exist_ok=True)
         canonical_leaf.write_text("word " * 1001 + "2026-09-30 " * 6)
         error, text = tool("audit", scope="local")
-        assert not error and "quite-suspect\tlocal:what/is/audit-fixture.md" in text
+        assert not error and "quite-suspect\tlocal:what/is/audit-fixture.md\twords=213\tdates=6" in text, text
         assert "local:how/to/use/knowledgetrees.md" not in text
+        child.write_text("short")
+        error, text = tool("audit", root=str(project / ".knowledge"))
+        assert not error and "audit-fixture.md\twords=213\tdates=6" in text, text
+        child.unlink()
+        oversized = {}
+        for n in range(501, 806, 9):
+            path = audit_leaf.with_name(f"oversize-{n}.md")
+            body = "a/b_c.md\u2003" * (n - 1) + "→"
+            path.write_text("---\nstatus: green\n---\n\n" + body)
+            oversized[path] = len(body.split())
+        result = rpc("tools/call", {"name": "audit", "arguments": {
+            "root": str(project / ".knowledge")}})["result"]
+        rows = result["structuredContent"]["leaves"]
+        assert {row["address"].split("/")[-1]: row["words"] for row in rows
+                if "oversize-" in row["address"]} == {p.name: n for p, n in oversized.items()}
+        for path in oversized:
+            path.unlink()
         error, text = tool("status", scope="nowhere")
         assert error
         stale = project / ".knowledge/what/is/stale.md"

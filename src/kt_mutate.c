@@ -256,25 +256,6 @@ static int path_exists_lstat(const char *path)
     return path != NULL && lstat(path, &information) == 0;
 }
 
-static size_t split_words(const char *text)
-{
-    size_t count = 0;
-    int inside = 0;
-
-    if (text == NULL)
-        return 0;
-    for (const unsigned char *cursor = (const unsigned char *)text;
-         *cursor != '\0'; cursor++) {
-        if (isspace(*cursor)) {
-            inside = 0;
-        } else if (!inside) {
-            inside = 1;
-            count++;
-        }
-    }
-    return count;
-}
-
 /* ------------------------------------------------------------- lifecycle */
 
 typedef struct {
@@ -2107,15 +2088,18 @@ static int is_hex64(const char *value, int lowercase_only)
 
 static int check_body_size(const char *body, kt_strbuf *out)
 {
-    size_t words = split_words(body);
-    if (words <= 500)
+    size_t words;
+    /* An omitted init orientation is an empty body. */
+    if (kt_leaf_word_count(body ? body : "", &words, NULL) != KT_LEAF_OK)
+        return fail_text(out, KT_EXIT_ERROR, "body is required");
+    if (words <= KT_LEAF_WORD_LIMIT)
         return KT_EXIT_OK;
     return failf(out, KT_EXIT_TOO_LONG,
-        "Too long (%zu words, hard limit 500). Split it up. Each leaf owns one "
+        "Too long (%zu words, hard limit %d). Split it up. Each leaf owns one "
         "thing or one relationship between things. Create or reuse atomic leaves, "
         "link optional detail and put ![[address]] on its own line for required "
         "content. Inlines can nest. Preserve the facts instead of squeezing the wording.",
-        words);
+        words, KT_LEAF_WORD_LIMIT);
 }
 
 /* -------------------------------------------------------------- rewrite */
