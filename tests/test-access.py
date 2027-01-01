@@ -88,7 +88,7 @@ def main():
         (project / ".knowledge/what/is/local.md").write_text("Public local answer")
         config = base / "roots.json"
         environment = {"KT_CONFIG": str(config), "KT_GLOBAL_ROOT": str(global_root),
-                       "KT_ACCESS_STATE_DIR": str(base / "state"), "KT_SESSION_ID": "session-one"}
+                       "KT_ACCESS_STATE_DIR": str(base / "state")}
         previous = Path.cwd()
         try:
             os.chdir(project)
@@ -127,7 +127,8 @@ def main():
                 assert "confidential payload" in run("open", "global:where/is/private.md", cwd=nested)
                 decision("global", "reset")
                 run("open", "global:where/is/private.md", expected=3)
-                # Session-only grant cannot leak to another session or another project.
+                # Session grants follow the session across directories.
+                os.environ["KT_SESSION_ID"] = "session-one"
                 decision("global", "allow", "session")
                 # A view shares the read-only store handle, not decisions.
                 assert str(global_root) in run("roots")
@@ -135,8 +136,9 @@ def main():
                 with patch.dict(os.environ, {"KT_SESSION_ID": "session-two"}):
                     assert str(global_root) not in run("roots")
                     run("open", "global:where/is/private.md", expected=3)
-                run("open", "global:where/is/private.md", cwd=other, expected=3)
+                run("open", "global:where/is/private.md", cwd=other)
                 decision("global", "reset", "session")
+                del os.environ["KT_SESSION_ID"]
                 assert str(global_root) not in run("roots")
                 # Always-allow and root-level deny persist independently of project/session grants.
                 decision("global", "allow", "all")

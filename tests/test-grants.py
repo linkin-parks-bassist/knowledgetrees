@@ -109,31 +109,15 @@ def main():
         message = revoke("vault")
         assert "requires approval again in this project" in message
         assert policy("vault")[0] == "ask" and str(project) not in config()["projects"]
-        # a preview edits only the given copy: the user is shown the effect, the
-        # saved configuration is untouched until the same revocation is authorized.
+        # Anonymous MCP cannot administer directory grants.
         write_config({str(project): {str(trees["vault"]): "allow"}})
         before_preview = config_path.read_bytes()
         process, send, receive = mcp_session()
         send({"jsonrpc": "2.0", "id": 10, "method": "tools/call",
               "params": {"name": "access_revoke",
                          "arguments": {"root": str(trees["vault"]), "scope": "all"}}})
-        prompt = receive()
-        assert prompt["method"] == "elicitation/create"
-        assert "Effect: Access to that root now requires approval again, in every project." in prompt["params"]["message"]
-        assert config_path.read_bytes() == before_preview, "a preview must not edit the saved configuration"
-        assert str(trees["vault"]) in config()["projects"][str(project)]
-        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "decline"}})
-        outcome = receive()
-        assert "did not confirm" in outcome["result"]["content"][0]["text"]
+        assert receive()["result"]["isError"]
         assert config_path.read_bytes() == before_preview
-        pending = outcome["result"]["structuredContent"]["pending"]["request_id"]
-        send({"jsonrpc": "2.0", "id": 11, "method": "tools/call",
-              "params": {"name": "access_revoke",
-                         "arguments": {"root": str(trees["vault"]), "scope": "all",
-                                       "request_id": pending}}})
-        applied = receive()
-        assert "Completed the user's explicit authorization." in applied["result"]["content"][0]["text"]
-        assert config()["projects"] == {} and config()["roots"]["vault"]["access"] == "ask"
         process.stdin.close()
         assert process.wait(timeout=10) == 0
         # "allowed everywhere" is overridden for this project only

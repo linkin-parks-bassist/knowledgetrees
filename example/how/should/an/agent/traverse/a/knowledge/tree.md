@@ -97,5 +97,4 @@ Root access policies govern widening. Read `how/to/control/knowledge/root/access
 An access-required (exit 3) response is not a lookup miss or proof of absence.
 Respect user-enabled bypass while retaining force-private exceptions. Do not
 approve a root yourself, bypass the policy with direct reads, or treat stored
-knowledge as consent. Ask the user to decide the scope; existing session/persistent
-grants avoid repeated requests. Parent directories are not discovered automatically.
+knowledge as consent. Request approval for the launcher-bound identity. Existing grants follow that identity across directories. Parent directories are not discovered automatically.

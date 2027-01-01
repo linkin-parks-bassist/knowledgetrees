@@ -15,7 +15,10 @@ try {
   await copyFile(fileURLToPath(new URL("../tools/kt-hooks", import.meta.url)), join(process.env.KT_GLOBAL_ROOT, ".tools/kt-hooks"));
   await copyFile(fileURLToPath(new URL("../tools/kt", import.meta.url)), join(process.env.KT_GLOBAL_ROOT, ".tools/kt"));
   process.env.KT_CONFIG = join(temporary, "access-config.json");
-  await writeFile(process.env.KT_CONFIG, JSON.stringify({ roots: { global: { path: process.env.KT_GLOBAL_ROOT, access: "allow" } } }));
+  await writeFile(process.env.KT_CONFIG, JSON.stringify({ roots: {
+    global: { path: process.env.KT_GLOBAL_ROOT, access: "allow" },
+    fixture: { path: join(temporary, ".knowledge"), access: "allow" }
+  } }));
   await mkdir(join(process.env.KT_GLOBAL_ROOT, "how/to/use"), { recursive: true });
   await copyFile(fileURLToPath(new URL("../example/how/to/use/knowledgetrees.md", import.meta.url)),
     join(process.env.KT_GLOBAL_ROOT, "how/to/use/knowledgetrees.md"));

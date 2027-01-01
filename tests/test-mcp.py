@@ -28,12 +28,13 @@ def main():
             (vaults[name] / "how/to/read.md").write_text(f"---\nstatus: green\n---\n\nSECRET-{name} lives here.\n")
         policies = {"vault": "ask", "vault2": "ask", "vault3": "ask", "locked": "deny", "hidden": "force-private", "extra": "ask"}
         (root / "config.json").write_text(json.dumps({"roots": {
+            "fixture": {"path": str(root / "project/.knowledge"), "access": "allow"},
             "global": {"path": str(global_root), "access": "allow"},
             **{name: {"path": str(vaults[name]), "access": access} for name, access in policies.items()}}, "projects": {}}))
         project = root / "project"
         (project / ".knowledge").mkdir(parents=True)
         env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(root / "config.json"),
-               "KT_MCP_CLI": str(KT)}
+               "KT_MCP_CLI": str(KT), "KT_ACTOR": "worker", "KT_ACCESS_STATE_DIR": str(root / "state")}
         subprocess.run([str(KT), "add", "what is the fixture", "Alpha line.\nBeta line.\nBeta line.\n"],
                        cwd=project, env=env, check=True, capture_output=True)
         address = "local:what/is/the/fixture.md"
@@ -104,7 +105,7 @@ def main():
         assert "explicitly permits ignoring that specific status" in initialized["result"]["instructions"]
         assert "grant yourself access" in initialized["result"]["instructions"]
         for guidance in (initialized["result"]["instructions"], listed["access_request"]["description"], listed["access_confirm"]["description"]):
-            assert "identity-owned access" in guidance and "actor policy" in guidance
+            assert "session" in guidance and "project directory" not in guidance.lower()
         instructions = initialized["result"]["instructions"]
         assert "Tool signatures (" in instructions
         def startup(*args):
@@ -600,9 +601,7 @@ def main():
         error, text = tool("access_status", root="-x")
         assert error
         error, text = tool("access_status")
-        assert "local tree" in text and "allowed everywhere" in text and "Give back access" in text, text
-        error, text = tool("access_revoke", root="local")
-        assert error and "local tree" in text
+        assert "allowed everywhere" in text and "Give back access" in text, text
         error, text = tool("access_revoke", root=str(vaults["hidden"]))
         assert error and "unavailable" in text and "hidden" not in text
         error, text = tool("access_revoke", root="-x")
@@ -612,9 +611,7 @@ def main():
         error, text = tool("access_revoke", root=str(vaults["vault"]))
         assert not error and "nothing to revoke" in text, "an already-restricted root has nothing to revoke"
         error, text = tool("access_revoke", root=str(vaults["vault"]), scope="all")
-        assert not error and "cannot show confirmation prompts" in text and "request_id kt-access-" in text
-        error, text = tool("access_revoke", root="global")
-        assert not error and "cannot show confirmation prompts" in text, "revoking the global root always needs the user"
+        assert error, "agents cannot change all identities"
         assert json.loads((root / "config.json").read_text())["roots"]["vault"]["access"] == "ask", "no change without the user"
         error, text = tool("access_status", root="relative/path")
         assert error
@@ -622,14 +619,14 @@ def main():
         # Without a client that can prompt, a request returns a one-time MCP continuation and grants nothing.
         error, text = tool("access_request", root=str(vaults["vault"]), reason="need the vault")
         assert not error and "knowledgetrees.access_confirm" in text and "cannot show approval prompts" in text
-        assert "direct, unambiguous instruction" in text and "identity-owned access" in text
+        assert "direct, unambiguous instruction" in text and "Identity: worker" in text
         pending_id = re.search(r"request_id: (kt-access-[A-Za-z0-9_-]+)", text).group(1)
         assert json.loads((root / "config.json").read_text())["projects"] == {}, "request alone never grants"
-        error, text = tool("access_confirm", request_id="unknown", scope="project")
+        error, text = tool("access_confirm", request_id="unknown", scope="actor")
         assert error and "unknown" in text
-        error, text = tool("access_confirm", request_id=pending_id, scope="project")
+        error, text = tool("access_confirm", request_id=pending_id, scope="actor")
         assert not error and "explicit authorization" in text
-        assert str(vaults["vault"].resolve()) in json.loads((root / "config.json").read_text())["projects"][str(project.resolve())]
+        assert str(vaults["vault"].resolve()) in json.loads((root / "config.json").read_text())["actors"]["worker"]["roots"]
         long_path = vaults["vault"] / "long.md"
         long_path.write_text("Initial text.\n")
         long_address = f"{vaults['vault'].resolve()}:long.md"
@@ -644,7 +641,7 @@ def main():
             error, text = tool("grep", pattern=marker)
             assert not error and marker in text and long_address in text, text
         long_path.unlink()
-        error, text = tool("access_confirm", request_id=pending_id, scope="project")
+        error, text = tool("access_confirm", request_id=pending_id, scope="actor")
         assert error and "already been used" in text
         error, text = tool("access_revoke", root=str(vaults["vault"]))
         assert not error
@@ -690,6 +687,8 @@ def main():
         # ---- elicitation: the user, not the model, answers approval prompts through the harness
         def start_client(capabilities, extra_env=None):
             client_env = {**env, **(extra_env or {})}
+            if extra_env and "KT_SESSION_ID" in extra_env:
+                client_env.pop("KT_ACTOR")
             if extra_env is None:
                 for key in ("KT_SESSION_ID", "CODEX_THREAD_ID", "OPENCODE_SESSION_ID"):
                     client_env.pop(key, None)
@@ -719,26 +718,27 @@ def main():
         def grants():
             return json.loads((root / "config.json").read_text())
 
-        # Accept for this directory only.
+        # Accept for this identity only.
         identifier = ask(vaults["vault"], "line1\nline2\x07" + "x" * 400)
         prompt = receive()
         assert prompt["method"] == "elicitation/create" and prompt["id"].startswith("kt-elicit-")
-        assert str(vaults["vault"]) in prompt["params"]["message"] and str(project.resolve()) in prompt["params"]["message"]
+        assert str(vaults["vault"]) in prompt["params"]["message"] and "Agent identity: worker" in prompt["params"]["message"]
+        assert str(project.resolve()) not in json.dumps(prompt) and "project" not in json.dumps(prompt).lower()
         reason_line = next(line for line in prompt["params"]["message"].splitlines() if line.startswith("Reason (from the agent):"))
         assert "line1 line2 xxx" in reason_line and "\x07" not in prompt["params"]["message"] and len(reason_line) < 400
         schema = prompt["params"]["requestedSchema"]["properties"]["decision"]
-        assert schema["enum"] == ["project", "project_and_subdirectories", "all"] and len(schema["enumNames"]) == 3
+        assert schema["enum"] == ["actor"] and len(schema["enumNames"]) == 1
         assert "SECRET-vault" not in json.dumps(prompt), "the prompt never leaks the root's contents"
         send({"jsonrpc": "2.0", "id": "ping-1", "method": "ping"})
         assert receive() == {"jsonrpc": "2.0", "id": "ping-1", "result": {}}, "pings are answered mid-prompt"
         send({"jsonrpc": "2.0", "id": 99, "method": "tools/list"})  # arrives while the user is deciding
         assert grants()["projects"] == {}, "nothing is granted before the user answers"
-        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"decision": "project"}}})
+        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"decision": "actor"}}})
         outcome = receive()
         assert outcome["id"] == identifier and not outcome["result"]["isError"] and "approved" in outcome["result"]["content"][0]["text"]
         deferred = receive()
         assert deferred["id"] == 99 and len(deferred["result"]["tools"]) == 23, "a request that arrived mid-prompt is still served"
-        assert grants()["projects"][str(project.resolve())][str(vaults["vault"].resolve())] == "allow"
+        assert grants()["actors"]["worker"]["roots"][str(vaults["vault"].resolve())] == "allow"
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
               "params": {"name": "grep", "arguments": {"pattern": "SECRET-vault"}}})
@@ -746,68 +746,29 @@ def main():
         identifier = ask(vaults["vault"])
         assert receive()["id"] == identifier, "an already-approved root needs no prompt"
 
-        # Accept with subdirectories, and everywhere.
+        # The same actor can read elsewhere, but a peer in this folder cannot.
+        for directory, actor, success in ((root, "worker", True), (project, "peer", False)):
+            check = subprocess.run([KT, "open", "vault:how/to/read.md"], cwd=directory,
+                                   env={**env, "KT_ACTOR": actor}, text=True, capture_output=True)
+            assert (check.returncode == 0) == success and ("SECRET-vault" in check.stdout) == success
+        send({"jsonrpc": "2.0", "id": next(request_id), "method": "tools/call",
+              "params": {"name": "access_revoke", "arguments": {"root": "vault"}}})
+        assert receive()["result"]["structuredContent"]["changed"]
+        assert grants()["actors"]["worker"]["roots"][str(vaults["vault"])] == "ask"
+        assert grants()["projects"] == {}
+
+        # A station restriction installed while the dialog is open wins.
         identifier = ask(vaults["vault2"])
         prompt = receive()
-        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"decision": "project_and_subdirectories"}}})
-        assert receive()["id"] == identifier
-        assert grants()["projects"][str(project.resolve())][str(vaults["vault2"].resolve())] == {"access": "allow", "subdirectories": True}
-        identifier = ask(vaults["vault3"])
-        prompt = receive()
-        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"decision": "all"}}})
-        assert receive()["id"] == identifier
-        assert grants()["roots"]["vault3"]["access"] == "allow"
-
-        # ---- revocation: narrowing this directory is direct; anything wider needs the user
-        def call(name, **arguments):
-            identifier = next(request_id)
-            send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
-            return identifier
-
-        def outcome(identifier):
-            reply = receive()
-            assert reply["id"] == identifier, reply
-            return reply["result"]["isError"], reply["result"]["content"][0]["text"]
-        here = str(project.resolve())
-        identifier = call("access_status", root=str(vaults["vault"]))
-        error, text = outcome(identifier)
-        assert not error and "project grant" in text and "knowledgetrees.access_revoke" in text
-        identifier = call("access_revoke", root=str(vaults["vault"]))
-        error, text = outcome(identifier)  # no prompt was sent: the reply arrives directly
-        assert not error and "requires approval again in this project" in text and "prompt the user" in text
-        assert str(vaults["vault"].resolve()) not in grants()["projects"].get(here, {})
-        identifier = call("grep", pattern="SECRET-vault lives")
-        error, text = outcome(identifier)
-        assert "no_matches" in text, "revoked access takes effect immediately"
-        identifier = call("access_revoke", root=str(vaults["vault2"]))  # made "and subdirectories" for this directory
-        error, text = outcome(identifier)
-        assert not error and "requires approval again" in text
-        assert str(vaults["vault2"].resolve()) not in grants()["projects"].get(here, {})
-        identifier = call("access_revoke", root=str(vaults["vault3"]))  # allowed everywhere: overridden here only
-        error, text = outcome(identifier)
-        assert not error and grants()["projects"][here][str(vaults["vault3"].resolve())] == "ask"
-        assert grants()["roots"]["vault3"]["access"] == "allow", "other projects are unaffected"
-        for answer in ({"action": "decline"}, {"action": "accept", "content": {"confirm": False}}, {"action": "cancel"}):
-            before = grants()
-            identifier = call("access_revoke", root=str(vaults["vault3"]), scope="all")
-            prompt = receive()
-            assert prompt["method"] == "elicitation/create" and "Effect:" in prompt["params"]["message"]
-            assert prompt["params"]["requestedSchema"]["properties"]["confirm"]["type"] == "boolean"
-            send({"jsonrpc": "2.0", "id": prompt["id"], "result": answer})
-            error, text = outcome(identifier)
-            assert not error and "did not confirm" in text and grants() == before, "anything but a confirmed accept changes nothing"
-        identifier = call("access_revoke", root=str(vaults["vault3"]), scope="all")
-        prompt = receive()
-        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"confirm": True}}})
-        error, text = outcome(identifier)
-        assert not error and "in every project" in text
-        assert grants()["roots"]["vault3"]["access"] == "ask" and here not in grants()["projects"]
-        identifier = call("access_revoke", root="global")  # the global root needs the user even for one project
-        prompt = receive()
         assert prompt["method"] == "elicitation/create"
-        send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "decline"}})
-        error, text = outcome(identifier)
-        assert "did not confirm" in text and grants()["roots"]["global"]["access"] == "allow"
+        updated = grants()
+        updated["roots"]["vault2"]["access"] = "deny"
+        (root / "config.json").write_text(json.dumps(updated))
+        send({"jsonrpc": "2.0", "id": prompt["id"],
+              "result": {"action": "accept", "content": {"decision": "actor"}}})
+        reply = receive()
+        assert reply["id"] == identifier and reply["result"]["isError"]
+        assert grants() == updated
 
         # Denied and force-private roots never reach the user.
         for refused in ("locked", "hidden"):
@@ -825,14 +786,26 @@ def main():
                   "root": str(base_extra), "reason": "temporary inspection", "preferred_scope": "session"}}})
         prompt = receive()
         session_schema = prompt["params"]["requestedSchema"]["properties"]["decision"]
-        assert session_schema["enum"][0] == "session" and "project" in session_schema["enum"]
+        assert session_schema["enum"] == ["session"]
         send({"jsonrpc": "2.0", "id": prompt["id"], "result": {"action": "accept", "content": {"decision": "session"}}})
         assert not receive()["result"]["isError"]
+        standalone = dict(env)
+        standalone.pop("KT_ACTOR")
+        standalone.pop("KT_SESSION_ID", None)
+        for sid, expected in (("fixture-session", 0), ("different", 3)):
+            check = subprocess.run([KT, "open", "extra:how/to/read.md"], cwd=root,
+                                   env={**standalone, "COINTOS_OPENCODE_SESSION": sid},
+                                   capture_output=True, text=True)
+            assert check.returncode == expected, check
+            assert ("SECRET-extra" in check.stdout) == (expected == 0)
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
               "params": {"name": "access_revoke", "arguments": {"root": str(base_extra), "scope": "session"}}})
         reply = receive()
         assert not reply["result"]["isError"] and "temporary access" in reply["result"]["content"][0]["text"]
+        assert subprocess.run([KT, "open", "extra:how/to/read.md"], cwd=root,
+                              env={**standalone, "COINTOS_OPENCODE_SESSION": "fixture-session"},
+                              capture_output=True).returncode == 3
         client.stdin.close()
         assert client.wait(timeout=10) == 0
 
@@ -901,26 +874,24 @@ def main():
         pending_id = re.search(r"request_id: (kt-access-[A-Za-z0-9_-]+)", fallback).group(1)
         assert reply["result"]["structuredContent"]["pending"]["request_id"] == pending_id
         assert reply["result"]["structuredContent"]["changed"] is False
+        assert reply["result"]["structuredContent"]["pending"]["scopes"] == ["actor"]
+        for scope in ("session", "project", "project_and_subdirectories", "all"):
+            send({"jsonrpc": "2.0", "id": next(request_id), "method": "tools/call",
+                  "params": {"name": "access_confirm", "arguments": {
+                      "request_id": pending_id, "scope": scope}}})
+            assert receive()["result"]["isError"]
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "access_confirm", "arguments": {"request_id": pending_id, "scope": "project"}}})
+              "params": {"name": "access_confirm", "arguments": {"request_id": pending_id, "scope": "actor"}}})
         reply = receive()
         assert reply["id"] == identifier and not reply["result"]["isError"]
-        assert grants()["projects"][str(project.resolve())][str(base_extra.resolve())] == "allow"
+        assert grants()["actors"]["worker"]["roots"][str(base_extra.resolve())] == "allow"
         identifier = next(request_id)
         send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
               "params": {"name": "access_revoke", "arguments": {"root": str(base_extra), "scope": "all"}}})
         reply = receive()
-        revoke_fallback = reply["result"]["content"][0]["text"]
-        revoke_id = re.search(r"request_id (kt-access-[A-Za-z0-9_-]+)", revoke_fallback).group(1)
-        assert "cannot show confirmation prompts" in revoke_fallback and grants()["roots"]["extra"]["access"] == "ask"
-        identifier = next(request_id)
-        send({"jsonrpc": "2.0", "id": identifier, "method": "tools/call",
-              "params": {"name": "access_revoke", "arguments": {
-                  "root": str(base_extra), "scope": "all", "request_id": revoke_id}}})
-        reply = receive()
-        assert not reply["result"]["isError"] and "explicit authorization" in reply["result"]["content"][0]["text"]
-        assert str(base_extra.resolve()) not in grants()["projects"].get(str(project.resolve()), {})
+        assert reply["result"]["isError"] and grants()["roots"]["extra"]["access"] == "ask"
+        assert grants()["actors"]["worker"]["roots"][str(base_extra.resolve())] == "allow"
         client.stdin.close()
         assert client.wait(timeout=10) == 0
 
@@ -971,9 +942,10 @@ def test_rewrite_receipt_race():
         project = root / "project"
         (project / ".knowledge").mkdir(parents=True)
         (root / "config.json").write_text(json.dumps({"roots": {
+            "fixture": {"path": str(root / "project/.knowledge"), "access": "allow"},
             "global": {"path": str(global_root), "access": "allow"}}}))
         env = {**os.environ, "KT_GLOBAL_ROOT": str(global_root), "KT_CONFIG": str(root / "config.json"),
-               "KT_MCP_CLI": str(KT)}
+               "KT_MCP_CLI": str(KT), "KT_ACTOR": "worker", "KT_ACCESS_STATE_DIR": str(root / "state")}
         leaf = project / ".knowledge/test.md"
         leaf.write_text("---\nstatus: green\n---\n\nBefore.\n")
         server = subprocess.Popen([str(SERVER)], cwd=project, env=env, text=True,

@@ -614,8 +614,7 @@ static int session_require_root(kt_query_session *session, const char *root,
             query_error(error,
                         "kt: root '%s' requires approval; ask the user with the "
                         "knowledgetrees.access_request tool if you have it, "
-                        "otherwise have them run: kt access "
-                        "%s allow --scope project --confirm",
+                        "otherwise ask the user to authorize the agent identity for %s",
                         identity, quoted);
             free(quoted);
             status = KT_QUERY_ACCESS;
@@ -4814,13 +4813,10 @@ int kt_cmd_info(const kt_query_options_t *options, int no_prove, int tool_args,
     }
     has_root = kt_path_is_dir(local_root);
     if (has_root) {
-        int require_status = session_require_root(&session, local_root,
-                                                  "local", error);
-        if (require_status != 0) {
-            status = require_status == KT_QUERY_ACCESS
-                   ? KT_QUERY_ACCESS : KT_QUERY_ERROR;
+        kt_access_t policy;
+        if (session_root_policy(&session, local_root, "local", &policy, error) != 0)
             goto done;
-        }
+        has_root = policy == KT_ACCESS_ALLOW;
     }
     {
         int resolve_status = resolve_leaf(&session,

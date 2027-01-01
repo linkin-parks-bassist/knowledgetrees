@@ -1,9 +1,9 @@
 ---
 status: green
-revised_at: "2026-12-19T13:59:12+00:00"
+revised_at: "2027-01-01T04:57:58+00:00"
 ---
 
-Claude Code and Codex SessionStart, OpenCode system-context startup, and Copilot CLI sessionStart run `kt --lean info --no-prove` in the exact working directory. When it fits, they inject the complete proof-free output: canonical global procedure, every accessible ancestor orientation from `~` down to the working directory in descending order, and dictionary. Access is evaluated from the working directory; inaccessible ancestor trees are skipped, and presenting an ancestor does not add it to lookup.
+Claude Code and Codex SessionStart, OpenCode system-context startup, and Copilot CLI sessionStart run `kt --lean info --no-prove` in the exact working directory. When it fits, they inject the complete proof-free output: canonical global procedure, every accessible ancestor orientation from `~` down to the working directory in descending order, and dictionary. The launcher identity determines access; inaccessible trees, including the exact local tree, are skipped, and presenting an ancestor does not add it to lookup.
 
 For a portable startup with compact tool hints, run `kt --lean info --no-prove --tool-args`. After the dictionary, kt lists each native MCP tool’s accepted keys on one line, marking optional keys with `?`. Default hooks do not request the extra section.
 

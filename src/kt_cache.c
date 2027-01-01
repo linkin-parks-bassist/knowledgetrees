@@ -745,6 +745,8 @@ static char *view_signature(const char *cwd)
         goto fail;
     append_stat_field(&buffer, database);
     append_environment(&buffer, "KT_ACTOR");
+    append_environment(&buffer, "KT_AGENT_PROCESS");
+    append_environment(&buffer, "COINTOS_OPENCODE_SESSION");
     append_environment(&buffer, "KT_SESSION_ID");
     append_environment(&buffer, "CODEX_THREAD_ID");
     append_environment(&buffer, "OPENCODE_SESSION_ID");

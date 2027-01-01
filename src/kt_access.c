@@ -2089,6 +2089,11 @@ void kt_configured_policies_free(kt_configured_policies_t *policies)
     policies->count = 0;
 }
 
+bool kt_agent_process(void)
+{
+    return getenv("KT_ACTOR") || kt_session_identity() || getenv("KT_AGENT_PROCESS");
+}
+
 int kt_configured_policies_build(const kt_access_config_t *config,
                                  const char *cwd,
                                  kt_configured_policies_t *out,
@@ -2102,15 +2107,19 @@ int kt_configured_policies_build(const kt_access_config_t *config,
     out->items = calloc(config->root_count, sizeof(*out->items));
     if (out->items == NULL)
         return set_error(error, "out of memory");
-    out->count = config->root_count;
     for (i = 0; i < config->root_count; i++) {
-        out->items[i].path = kt_configured_root(config->roots[i].name,
+        /* A pathless local alias would transfer its policy on chdir. */
+        if (!config->roots[i].has_path && strcmp(config->roots[i].name, "global") != 0 &&
+            kt_agent_process())
+            continue;
+        size_t slot = out->count++;
+        out->items[slot].path = kt_configured_root(config->roots[i].name,
                                                 &config->roots[i], cwd);
-        if (out->items[i].path == NULL) {
+        if (out->items[slot].path == NULL) {
             kt_configured_policies_free(out);
             return set_error(error, "out of memory");
         }
-        out->items[i].access = config->roots[i].access;
+        out->items[slot].access = config->roots[i].access;
     }
     return 0;
 }
@@ -2208,14 +2217,13 @@ static int open_session_store(kt_sqlite **store)
 /* Read a session grant.  Returns 1 when a matching grant was found, 0 when
  * none applies, -1 on allocation failure. */
 static int session_grant_lookup(const char *session, const char *root,
-                                const char *cwd, kt_sqlite **store,
+                                kt_sqlite **store,
                                 kt_access_decision_t *out)
 {
     kt_sqlite *database;
     kt_sqlite_stmt *statement = NULL;
     char digest[65];
     int found = 0;
-    int best_parts = -1;
     kt_access_t best_access = KT_ACCESS_ASK;
     int result = 0;
 
@@ -2237,7 +2245,7 @@ static int session_grant_lookup(const char *session, const char *root,
 
     if (kt_sqlite_prepare(
             database,
-            "SELECT project, access FROM grants WHERE session=? AND root=? AND touched>?",
+            "SELECT access FROM grants WHERE session=? AND root=? AND touched>? AND project=''",
             &statement, NULL, 0) != KT_SQLITE_OK)
         goto done;
     kt_sha256_hex((const uint8_t *)session, strlen(session), digest);
@@ -2248,22 +2256,11 @@ static int session_grant_lookup(const char *session, const char *root,
             KT_SQLITE_OK)
         goto done;
 
-    while ((step = kt_sqlite_step(statement)) == KT_SQLITE_ROW) {
-        const char *project = kt_sqlite_column_text(statement, 0);
-        const char *access = kt_sqlite_column_text(statement, 1);
-        if (project == NULL || access == NULL)
-            continue;
-        if (!path_components_equal(project, cwd))
-            continue;
-        int parts = (int)path_component_count(project);
-        if (parts > best_parts) {
-            kt_access_t parsed = KT_ACCESS_DENY;
-            if (kt_access_policy_parse(access, &parsed) != 0)
-                parsed = KT_ACCESS_DENY;
-            best_parts = parts;
-            best_access = parsed;
-            found = 1;
-        }
+    if (kt_sqlite_step(statement) == KT_SQLITE_ROW) {
+        const char *access = kt_sqlite_column_text(statement, 0);
+        if (!access || kt_access_policy_parse(access, &best_access) != 0)
+            best_access = KT_ACCESS_DENY;
+        found = 1;
     }
     if (found == 1 && decision_assign(out, best_access, "session grant", NULL,
                                       KT_SEARCH_DEFAULT) != 0)
@@ -2316,7 +2313,10 @@ static int resolve_root_access(
     }
 
     /* Forced privacy is checked before bypass or grants and is inherited. */
-    if (strcmp(root_resolved, local) != 0) {
+    actor = getenv("KT_ACTOR");
+    const char *session_id = kt_session_identity();
+    bool agent = kt_agent_process();
+    if (agent || strcmp(root_resolved, local) != 0) {
         for (size_t i = 0; i < effective->count; i++) {
             if (effective->items[i].access == KT_ACCESS_FORCE_PRIVATE &&
                 kt_path_is_relative_to(root_resolved,
@@ -2349,10 +2349,9 @@ static int resolve_root_access(
         }
     }
 
-    actor = getenv("KT_ACTOR");
     actor_entry = actor != NULL ? kt_access_config_find_actor(config, actor)
                                 : NULL;
-    if (strcmp(root_resolved, local) != 0 && actor_entry != NULL) {
+    if (actor_entry != NULL) {
         if (actor_entry->simple) {
             if (actor_source(out, actor_entry->simple_access,
                              actor_entry->simple_search, actor, 0) != 0)
@@ -2411,7 +2410,7 @@ static int resolve_root_access(
                     has_allow = 1;
             }
         }
-        if (strcmp(root_resolved, local) == 0) {
+        if (!agent && strcmp(root_resolved, local) == 0) {
             policy = KT_ACCESS_ALLOW;
             source = "local tree";
         } else if (has_allow) {
@@ -2441,7 +2440,7 @@ static int resolve_root_access(
         }
     }
 
-    {
+    if (!agent) {
         size_t *order = NULL;
         size_t count = 0;
         if (config->project_count > 0)
@@ -2487,20 +2486,14 @@ static int resolve_root_access(
         free(order);
     }
 
-    {
-        char *session = kt_access_session();
-        if (session != NULL && session[0] != '\0') {
-            int found = session_grant_lookup(session, root_resolved,
-                                             cwd_resolved, store, out);
-            free(session);
-            if (found < 0)
-                goto done;
-            if (found > 0) {
-                result = 0;
-                goto done;
-            }
-        } else {
-            free(session);
+    if (!actor && session_id) {
+        /* Empty namespace excludes legacy, directory-bound session rows. */
+        int found = session_grant_lookup(session_id, root_resolved, store, out);
+        if (found < 0)
+            goto done;
+        if (found > 0) {
+            result = 0;
+            goto done;
         }
     }
 
@@ -2782,10 +2775,11 @@ int kt_leaf_allowed(const kt_access_config_t *config, const char *path)
 /* Session state                                                       */
 /* ------------------------------------------------------------------ */
 
-char *kt_access_session(void)
+const char *kt_session_identity(void)
 {
     static const char *const names[] = {
         "KT_SESSION_ID",
+        "COINTOS_OPENCODE_SESSION",
         "CODEX_THREAD_ID",
         "OPENCODE_SESSION_ID"
     };
@@ -2793,9 +2787,15 @@ char *kt_access_session(void)
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         const char *value = getenv(names[i]);
         if (value != NULL && value[0] != '\0')
-            return kt_strdup(value);
+            return value;
     }
     return NULL;
+}
+
+char *kt_access_session(void)
+{
+    const char *id = kt_session_identity();
+    return id ? kt_strdup(id) : NULL;
 }
 
 char *kt_access_state_directory(void)
@@ -2976,7 +2976,7 @@ static int require_failure(const char *root, kt_access_t policy,
         }
         result = set_errorf(
             error,
-            "kt: root %s requires approval; ask the user with the knowledgetrees.access_request tool if you have it, otherwise have them run: kt access %s allow --scope project --confirm",
+            "kt: root %s requires approval; use knowledgetrees.access_request or ask the user to authorize the agent identity for %s",
             python_repr(name), quoted);
         free(quoted);
     }
@@ -3586,7 +3586,7 @@ int kt_apply_access_decision(kt_access_config_t *config, const char *root,
     }
 
     if (strcmp(scope, "session") == 0) {
-        result = session_decision(config, root_resolved, decision, project,
+        result = session_decision(config, root_resolved, decision, "",
                                   session, error);
         goto done;
     }

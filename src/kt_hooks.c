@@ -1545,6 +1545,8 @@ static int run_kt_info(const char *cli, const char *cwd, char **out_stdout,
         close(output_pipe[1]);
         close(error_pipe[1]);
 
+        if (setenv("KT_AGENT_PROCESS", "hook", 1) != 0)
+            _exit(127);
         direct_argv[0] = (char *)cli;
         direct_argv[1] = (char *)"--lean";
         direct_argv[2] = (char *)"info";

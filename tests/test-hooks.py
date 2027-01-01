@@ -20,7 +20,7 @@ def main():
         global_root = root / "global"
         (global_root / "how/to/use").mkdir(parents=True)
         (global_root / "how/to/use/knowledgetrees.md").write_text("Canonical procedure fixture.\n")
-        (root / "config.json").write_text(json.dumps({"roots": {"global": {"path": str(global_root), "access": "allow"}}}))
+        (root / "config.json").write_text(json.dumps({"roots": {"fixture": {"path": str(root / "project/.knowledge"), "access": "allow"}, "global": {"path": str(global_root), "access": "allow"}}}))
         project = root / "project"
         (project / ".knowledge/where/am").mkdir(parents=True)
         (project / ".knowledge/where/am/i.md").write_text("Project orientation fixture.\n")
@@ -67,6 +67,15 @@ def main():
                 assert "knowledgetrees.prove" not in context
                 assert "Proofs: " not in context
                 assert not proof_marker.exists(), "startup hooks must never execute project proofs"
+        restricted = root / "restricted.json"
+        restricted.write_text(json.dumps({
+            "roots": {"global": {"path": str(global_root), "access": "allow"}},
+            "actors": {"worker": {"roots": {str(project / ".knowledge"): "deny"}}},
+            "projects": {str(project): {str(project / ".knowledge"): "allow"}}}))
+        result, code = handle("opencode", "start", {"source": "startup", "cwd": str(project)},
+                              {"KT_CONFIG": str(restricted), "KT_ACTOR": "worker"})
+        assert code == 0 and "Canonical procedure fixture." in result["additionalContext"]
+        assert "Project orientation fixture." not in result["additionalContext"]
         # Claude Code drops hook context past ~10,000 characters, so oversized `kt info` output is
         # replaced by an instruction to run it directly; other harnesses keep the full text.
         big, _ = handle("claude", "start", {"source": "startup", "cwd": str(project)},

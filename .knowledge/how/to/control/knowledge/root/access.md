@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-30T12:19:54+00:00"
+revised_at: "2027-01-01T04:51:09+00:00"
 ---
 
 Knowledge-root access is enforced by the CLI semantic spine and inherited by MCP and hooks. Discovery uses only the exact current-directory tree, the global root, and explicitly registered roots; parent trees are not lookup roots. The presentation-only `kt info` ancestor walk may show accessible orientations without granting discovery access.
@@ -9,26 +9,19 @@ Canonical output identities are `local`, `global`, or an absolute registered roo
 
 ## Policy and grants
 
-Policies are `allow`, `allow-on-demand`, `ask`, `deny`, and `force-private`. Exact local scope is implicitly available unless denied. Wider roots default to ask. Force-private roots are omitted outside their exact local scope and override every grant and bypass. `allow-on-demand` authorizes qualified reads, `kt find --root ROOT TERMS` and `kt grep --root ROOT PATTERN` while excluding the root from default searches.
+Policies are `allow`, `allow-on-demand`, `ask`, `deny`, and `force-private`. For agents, working directories select discovery only. Every root, including the local tree, requires effective permission. Force-private hides roots even from a locally running agent and overrides bypass. `allow-on-demand` authorizes qualified reads, `kt find --root ROOT TERMS` and `kt grep --root ROOT PATTERN` while excluding the root from default searches.
 
-Grants may be:
+Trusted launchers supply the same binding to CLI, hooks and MCP. KT_ACTOR selects the station identity in KT_CONFIG. Without an actor, a standalone session uses the first nonempty KT_SESSION_ID, COINTOS_OPENCODE_SESSION, CODEX_THREAD_ID or OPENCODE_SESSION_ID. Session approvals follow that session for seven days. Anonymous MCP and hooks receive only root policy. Legacy project grants and implicit local access apply only to unbound human CLI use.
 
-- session-scoped, when a stable `KT_SESSION_ID`, `CODEX_THREAD_ID`, or `OPENCODE_SESSION_ID` exists;
-- project-scoped for the exact working directory, optionally including subdirectories;
-- identity-scoped (`KT_ACTOR`), either as an identity default or per-root policy;
-- root-wide.
-
-CLI changes to access, actor and permissions policy require explicit user authorization and `--confirm`. Without the flag they fail without prompting. Choose the least sufficient scope. Session grants expire after seven days. Project/session grants cannot override root policy denial or privacy. Blocked access exits 3 and is not a lookup miss.
+CLI policy changes require user authorization and --confirm. Blocked access exits 3.
 
 ## Actor authority
 
-A trusted launcher supplies `KT_ACTOR=identity-name`. Authorize an identity default with `kt actor NAME allow|allow-on-demand|ask|deny|reset --confirm`, or scope a grant to a specific root with `--root ROOT`; inspect with `kt actor NAME`. The private registry stores `actors` as either a default string or `{"default": ..., "roots": {"/abs/path": "allow"|"allow-on-demand"|"ask"|"deny"}}`. Deepest matching per-root actor policy wins over actor default, project, and session grants; root `deny` and `force-private` remain stronger. Unconfigured identities and MCP client names grant nothing. Launcher identity is trusted, not a Unix sandbox.
+A trusted launcher supplies `KT_ACTOR=identity-name`. Authorize an identity default with `kt actor NAME allow|allow-on-demand|ask|deny|reset --confirm`, or scope a grant to a specific root with `--root ROOT`; inspect with `kt actor NAME`. The private registry stores `actors` as either a default string or `{"default": ..., "roots": {"/abs/path": "allow"|"allow-on-demand"|"ask"|"deny"}}`. Deepest matching per-root actor policy wins over actor default; root `deny` and `force-private` remain stronger. Unconfigured identities and MCP client names grant nothing. Launcher identity is trusted, not a Unix sandbox.
 
 ## MCP flow
 
-Identity-owned access requires launcher actor policy. None of the MCP approval scopes selects an actor.
-
-`knowledgetrees.access_status` reports effective access and its source. `knowledgetrees.access_request` asks through harness elicitation (offering session scope only when a stable session ID exists) and returns a one-time pending ID if elicitation does not complete. A direct, unambiguous user instruction to access a resolved root authorizes `knowledgetrees.access_confirm` at the least sufficient scope; otherwise ask. `knowledgetrees.access_revoke` directly relinquishes session or exact-project grants and asks before wider revocations.
+MCP access_status shows effective policy. access_request shows the canonical root, reason and launcher-bound identity. The only scope is actor for a station, session for standalone. Without either identity, a restricted request cannot be granted. Failed elicitation returns a single-use pending ID bound to root, identity and scope. A direct instruction to access the resolved root authorizes access_confirm; clarify ambiguity and respect refusal. access_revoke narrows the actor to ask or removes the session grant.
 
 ## Persistent bypass and safety
 

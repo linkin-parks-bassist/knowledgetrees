@@ -27,10 +27,10 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
 
 - Initialize: `kt info` prints the canonical global procedure, then every accessible
   ancestor orientation from `~` down to the working directory in descending order,
-  then the accessible dictionary, then the proof result. Access is evaluated from
-  the working directory and inaccessible ancestor trees are skipped; this
-  presentation does not add them to lookup. With no exact local tree it runs
-  `kt prove --global`; an exact local tree without `where/am/i.md` is noted and still
+  then the accessible dictionary, then the proof result. Agent access follows
+  the launcher binding and inaccessible ancestor trees are skipped; this
+  presentation does not add them to lookup. With no accessible exact local tree it runs
+  `kt prove --global`; an accessible exact local tree without `where/am/i.md` is noted and still
   proved. If no accessible ancestor orientation is available, it falls back to the
   global orientation. It fails only when the global
   procedure is unreachable, access needs approval, or the final proof check is brown. Prefer the `knowledgetrees.info` tool; from the shell, run it directly and consume all output;
@@ -58,7 +58,7 @@ Accuracy and preservation remain agent obligations; turn-end hooks only remind.
   `why`, `who`, `which`, `does`, `is`) is searched as words with a note, matching
   `kt find`, rather than failing with usage output. `kt help lookup` lists the options.
 - Exact text: `kt grep PATTERN` searches complete stored lines in default search roots, front matter included. To search just one tree, use `--local`, `--global`, or `--root ROOT` (label or absolute path). Selection precedes counting and `--limit`. It prints `ADDRESS:LINE: excerpt` around the first match per line (exit 1 on no match). Matching is literal and case-sensitive by default. `-E`/`--regex` uses POSIX extended regex, `-i` ignores case, `-l` lists only addresses, `-C N` adds context, and `--limit N` caps matching lines or files (default 50). Continue with `--offset N` using the next offset shown. Context does not count toward the limit; overlapping windows mark each selected hit once. Use `--` before a pattern that starts with `-`.
-- Access: `kt grants [ROOT]` lists each root's effective access and why (local tree, project grant, allowed everywhere, session grant, bypass, denied, or none), marking roots whose tree is gone. `kt access ROOT revoke [--scope project|all] --confirm` gives access back. Approvals whose tree no longer exists are dropped automatically.
+- Access: `kt grants [ROOT]` shows effective access and its source. Agent approvals follow the launcher identity across directories. Use `kt actor NAME ask --root ROOT --confirm` to require approval again for one identity.
 - Actor identity: `KT_ACTOR=bot-name` selects a trusted launcher. `kt actor bot-name allow|allow-on-demand|ask|deny|reset [--root ROOT] --confirm` sets a default or per-root policy; deepest root match wins. Inspect with `kt actor bot-name`. `allow-on-demand` permits qualified reads and scoped `find`/`grep` without default-search inclusion. Root deny/force-private win; unconfigured identities grant nothing.
 - Non-green leaves: `kt status [--local|--global|--root ROOT]` lists yellow and brown leaves (brown first) with reasons and counts, without running proofs or writing anything. An accessible root with no readable nonempty leaves returns zero counts. If a label is unknown, check `kt roots` in the same registry.
 - Undo: `kt undo ADDRESS --before FILE` restores a saved answer body without front matter. Use `--before -` for stdin, `--revision HASH` to guard against later edits, and `--dry-run` to preview. `knowledgetrees.undo` uses the MCP server's own session history instead.
@@ -200,7 +200,7 @@ The installer puts the script in the global `.tools/kt` and links `~/.local/bin/
 
 ## MCP tools
 
-When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `add`, `prove`, `status`, `audit`, `lookup`, `find` and `grep` accept approved roots. Access requests can prefer the least sufficient scope and offer temporary session grants when the harness supplies a stable identity; failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root, including “grant yourself access,” supplies explicit authorization; use actor policy for identity-owned access. Otherwise confirm the least sufficient authorized scope. Direct policy changes and the permissions bypass remain CLI-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
+When a harness has the knowledgetrees MCP server, use its 23 tools in preference to this shell reference. `knowledgetrees.read` and exact `knowledgetrees.lookup` hits return the whole answer and revision. `knowledgetrees.rewrite` recomputes a complete current answer, requires a read or successful-rewrite hash, and has parity with CLI expiry and verifiability options. `knowledgetrees.audit` exposes the read-only structural audit. Revision-guarded destructive operations, initialization, registration, proof, status, and access retain CLI semantics. `add`, `prove`, `status`, `audit`, `lookup`, `find` and `grep` accept approved roots. Approvals follow the bound actor or standalone session. Failed elicitation returns a one-time continuation. A direct, unambiguous instruction to access the resolved root authorizes confirmation for that binding. Direct policy changes and the permissions bypass remain CLI-only. Design and limits: `how/to/expose/structured/knowledge-tree/edits/across/local/agent/harnesses.md`.
 
 ## Persistent access settings
 
@@ -208,8 +208,7 @@ When a harness has the knowledgetrees MCP server, use its 23 tools in preference
 saves a persistent bypass. Inspect with
 `kt permissions`; disable with `kt permissions --reset --confirm`. Bypass ignores ordinary
 ask/deny and grants, but not force-private. Set a root-wide private exception with
-`kt access /path/to/root force-private --confirm`; it is hidden/unavailable outside exact local
-scope. See [root access](../control/knowledge/root/access.md) for precedence and aliases.
+`kt access /path/to/root force-private --confirm`; it is hidden from agents even when local. See [root access](../control/knowledge/root/access.md) for precedence and aliases.
 
 Lookup loads root access once and lazily reuses leaf text only within that lookup.
 No persistent cache/index is created, and private roots are never indexed. Every

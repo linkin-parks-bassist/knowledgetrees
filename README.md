@@ -402,7 +402,7 @@ Trusted bot launchers can supply `KT_ACTOR=bot-name`. A user-authorized
 including newly registered roots. It grants nothing to other clients in the same
 folder. Inspect with `kt actor bot-name`; revoke with `kt actor bot-name reset --confirm`.
 Append `--root ROOT` to set or reset a per-root actor policy. The deepest matching
-per-root policy overrides the actor default and project/session grants. Actor
+per-root policy overrides the actor default. Actor
 policies support `allow`, `allow-on-demand`, `ask`, and `deny`.
 Identity alone or an MCP client name grants nothing. Actor policy is stored in
 `actors` in the private root registry; ordinary root denial and force-private still
@@ -422,41 +422,35 @@ path under a new name renames its registration and keeps its policy.
 permits qualified reads and scoped `find` and `grep` while excluding that root from default
 lookup, find, dictionary, and grep results. Wider roots default to
 `ask`; ordinary restricted roots withhold leaf content. `force-private` also
-hides root identity outside exact local scope and overrides grants and bypass.
+hides the root from agents even when local and overrides grants and bypass.
 
-When access is needed, `knowledgetrees.access_request` names the resolved root, project,
-reason, and available scopes in a harness elicitation prompt. Temporary session
-scope is offered only with a stable harness session identity; other choices cover
-the current directory, its descendants, or everywhere. The user chooses; the
-agent does not answer the prompt.
+The working directory selects candidate trees, never an agent's permissions.
+Supply the same `KT_ACTOR` and `KT_CONFIG` to the station's CLI, startup hooks
+and MCP server. Each child uses its own launcher binding. The station actor
+never inherits grants from a session or directory. Without an actor, a standalone
+session uses the first nonempty `KT_SESSION_ID`, `COINTOS_OPENCODE_SESSION`,
+`CODEX_THREAD_ID` or `OPENCODE_SESSION_ID`. Its approvals expire after seven days.
+Unidentified MCP clients and hooks receive root policy alone. Only unbound human
+CLI use retains implicit local access and legacy directory grants.
 
-Some clients return decline, cancel, or an error without showing a prompt. The
-server reports the client action, changes nothing, and returns a bound one-time
-pending request. It does not assume the user refused. Explicit conversational
-authorization for that exact root and scope lets the agent complete it through
-`knowledgetrees.access_confirm`. A direct, unambiguous instruction such as “read and grant
-yourself access to the shared tree” supplies authorization once kt resolves the
-named root. For identity-owned access, configure the trusted launcher's actor policy
-for the named identity and root. None of the MCP approval scopes grants access to an
-identity across working directories while excluding other identities. For an ordinary
-root request, use the least sufficient authorized scope. Ambiguous roots or scopes need
-clarification. A failed prompt alone grants nothing, and an actual user refusal
-must be respected.
-
-Pending requests cannot switch roots or projects or be reused. Deny and
-force-private cannot be overridden through these MCP tools. `knowledgetrees.access_status`
-explains effective access; `knowledgetrees.access_revoke` removes session or current-project
-access directly and asks before wider changes. Stale approvals are pruned when a
-tree disappears, so a replacement needs fresh authorization.
+`knowledgetrees.access_request` shows the canonical root, reason and identity.
+The only approval scope is `actor` for a station or `session` for a standalone
+session. Without either binding, the launcher must supply one before approval.
+If elicitation fails, a one-time pending ID binds the identity, scope and root.
+A direct, unambiguous user instruction to access the resolved root authorizes
+`knowledgetrees.access_confirm`. Clarify ambiguous requests and respect refusals.
+`knowledgetrees.access_status` explains the effective policy. To give back access,
+`knowledgetrees.access_revoke` sets that actor's root policy to `ask` or removes
+the standalone session grant. Other identities keep their access.
 
 Direct policy administration and the persistent permissions bypass remain
 CLI-only. For example:
 
 ```bash
 kt register shared /path/to/shared/.knowledge
-kt access shared allow --scope project --confirm
-kt grants
-kt access shared revoke --scope project --confirm
+kt actor worker allow --root shared --confirm
+KT_ACTOR=worker kt grants shared
+kt actor worker ask --root shared --confirm
 ```
 
 Register the tree itself. Proofs run from its parent directory, regardless of

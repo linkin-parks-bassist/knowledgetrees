@@ -688,9 +688,8 @@ static size_t g_history_length;
 
 typedef struct {
     char *id;
-    char *kind;
     char *root;
-    char *project;
+    char *binding;
     char *scope;
 } access_request_entry;
 
@@ -875,8 +874,8 @@ static void history_remove_at(size_t index)
     g_history_length--;
 }
 
-static void request_add(const char *id, const char *kind, const char *root,
-                        const char *project, const char *scope)
+static void request_add(const char *id, const char *root,
+                        const char *binding, const char *scope)
 {
     access_request_entry *entry;
 
@@ -890,9 +889,8 @@ static void request_add(const char *id, const char *kind, const char *root,
         size_t move;
 
         free(g_requests[0].id);
-        free(g_requests[0].kind);
         free(g_requests[0].root);
-        free(g_requests[0].project);
+        free(g_requests[0].binding);
         free(g_requests[0].scope);
         for (move = 1; move < g_requests_length; move++)
             g_requests[move - 1] = g_requests[move];
@@ -900,12 +898,11 @@ static void request_add(const char *id, const char *kind, const char *root,
     }
     entry = &g_requests[g_requests_length];
     entry->id = kt_strdup(id);
-    entry->kind = kt_strdup(kind);
     entry->root = kt_strdup(root);
-    entry->project = kt_strdup(project);
+    entry->binding = kt_strdup(binding);
     entry->scope = scope != NULL ? kt_strdup(scope) : NULL;
-    if (entry->id != NULL && entry->kind != NULL && entry->root != NULL &&
-            entry->project != NULL)
+    if (entry->id != NULL && entry->root != NULL &&
+            entry->binding != NULL && entry->scope != NULL)
         g_requests_length++;
 }
 
@@ -923,9 +920,8 @@ static int request_index(const char *id)
 static void request_remove_at(size_t index)
 {
     free(g_requests[index].id);
-    free(g_requests[index].kind);
     free(g_requests[index].root);
-    free(g_requests[index].project);
+    free(g_requests[index].binding);
     free(g_requests[index].scope);
     memmove(g_requests + index, g_requests + index + 1,
             (g_requests_length - index - 1) * sizeof(*g_requests));
@@ -1340,84 +1336,31 @@ static void rstrip_newlines(char *text)
 typedef struct {
     const char *name;
     const char *title;
-    const char *scope;
-    int subdirectories;
 } access_choice;
 
-static const access_choice ACCESS_CHOICES[] = {
-    { "session", "Allow for this agent session", "session", 0 },
-    { "project", "Allow for this project directory only", "project", 0 },
-    { "project_and_subdirectories",
-      "Allow for this project and its subdirectories",
-      "project_and_subdirectories", 1 },
-    { "all", "Allow everywhere (all projects, persistent)", "all", 0 }
-};
-#define ACCESS_CHOICE_COUNT (sizeof(ACCESS_CHOICES) / sizeof(ACCESS_CHOICES[0]))
+static const access_choice ACTOR_CHOICE = { "actor", "Allow for this station identity" };
+static const access_choice SESSION_CHOICE = { "session", "Allow for this agent session" };
 
-static const access_choice *find_choice(const char *name)
+static const char *principal(void)
 {
-    size_t index;
-
-    if (name == NULL)
-        return NULL;
-    for (index = 0; index < ACCESS_CHOICE_COUNT; index++) {
-        if (strcmp(ACCESS_CHOICES[index].name, name) == 0)
-            return &ACCESS_CHOICES[index];
-    }
-    return NULL;
+    const char *actor = getenv("KT_ACTOR");
+    return actor ? actor : kt_session_identity();
 }
 
-typedef struct {
-    const access_choice *items[ACCESS_CHOICE_COUNT];
-    size_t count;
-} choice_list;
-
-static void build_choices(int include_session, const char *preferred,
-                          choice_list *out)
+static const access_choice *bound_choice(void)
 {
-    size_t index;
-
-    out->count = 0;
-    for (index = 0; index < ACCESS_CHOICE_COUNT; index++) {
-        if (index == 0 && !include_session)
-            continue;
-        out->items[out->count++] = &ACCESS_CHOICES[index];
-    }
-    if (preferred != NULL) {
-        size_t position;
-        for (position = 0; position < out->count; position++) {
-            if (strcmp(out->items[position]->name, preferred) == 0) {
-                const access_choice *chosen = out->items[position];
-                size_t move;
-                for (move = position; move > 0; move--)
-                    out->items[move] = out->items[move - 1];
-                out->items[0] = chosen;
-                break;
-            }
-        }
-    }
+    return getenv("KT_ACTOR") ? &ACTOR_CHOICE : &SESSION_CHOICE;
 }
 
-static void join_choice_names(const choice_list *choices, kt_strbuf *out)
+static int apply_bound_access(kt_access_config_t *config, const char *root,
+                              const char *label, const kt_roots_t *available,
+                              bool grant, char **error)
 {
-    size_t index;
-
-    for (index = 0; index < choices->count; index++) {
-        if (index > 0)
-            (void)kt_strbuf_append(out, ", ");
-        (void)kt_strbuf_append(out, choices->items[index]->name);
-    }
-}
-
-static const char *choice_where(const char *name)
-{
-    if (strcmp(name, "session") == 0)
-        return "this agent session";
-    if (strcmp(name, "project") == 0)
-        return "this project directory";
-    if (strcmp(name, "project_and_subdirectories") == 0)
-        return "this project and its subdirectories";
-    return "all projects";
+    if (getenv("KT_ACTOR"))
+        return kt_actor_apply(config, principal(), grant ? "allow" : "ask", root, error);
+    return kt_apply_access_decision(config, root, label, available,
+                                    grant ? "allow" : "reset", "session", "",
+                                    false, principal(), error);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1470,14 +1413,14 @@ static char *random_access_id(void)
     return result;
 }
 
-static char *pending_access(const char *kind, const char *root,
-                            const char *project, const char *scope)
+static char *pending_access(const char *root,
+                            const char *binding, const char *scope)
 {
     char *id = random_access_id();
 
     if (id == NULL)
         return NULL;
-    request_add(id, kind, root, project, scope);
+    request_add(id, root, binding, scope);
     return id;
 }
 
@@ -1842,10 +1785,6 @@ fail:
 }
 
 static const char *const SCOPE_VALUES[] = { "local", "global" };
-static const char *const REVOKE_SCOPE_VALUES[] = { "session", "project", "all" };
-static const char *const REQUEST_SCOPE_VALUES[] = {
-    "session", "project", "project_and_subdirectories", "all"
-};
 
 static const char *BASE_INSTRUCTIONS =
     "Knowledge trees: these tools are the way in. Use them instead of the kt shell command or cat/grep/find on "
@@ -1868,8 +1807,8 @@ static const char *BASE_INSTRUCTIONS =
     "knowledgetrees.access_request: it asks through the harness. Release access you no longer need with "
     "knowledgetrees.access_revoke. A direct, unambiguous user instruction to see, read, or access a named root, including "
     "an instruction to grant yourself access, is explicit authorization once kt resolves that root. Unless the "
-    "user specifies a scope, use the least sufficient scope. For identity-owned access, use the trusted launcher's actor policy; "
-    "access_request and access_confirm cannot grant identity scope. If client elicitation did "
+    "launcher supplies KT_ACTOR, approvals follow the current session. With KT_ACTOR they follow that station identity. "
+    "If client elicitation did "
     "not complete and authorization is absent or genuinely ambiguous, ask the user; otherwise finish the pending "
     "request with knowledgetrees.access_confirm. Never work around a refusal.";
 
@@ -1944,7 +1883,7 @@ static kt_json_t *build_tools(void)
     if (append_tool(tools, make_tool(
             "info", "Startup info",
             "Print the startup knowledge (procedure, accessible ancestor orientations from home down to cwd, dictionary, proof summary), like `kt info` but through this "
-            "tool rather than the shell. With no exact local tree it proves the global root. Refreshes leaf status stamps.",
+            "tool rather than the shell. With no accessible exact local tree it proves the global root. Refreshes leaf status stamps.",
             NULL, NULL, 0, 0, 0, 1)) != 0)
         goto fail;
 
@@ -2342,7 +2281,7 @@ combine_done:
         if (append_tool(tools, make_tool(
                 "register", "Register a root",
                 "Register an existing knowledge-root directory under a name with ask policy. Registration records its "
-                "location but grants no access; use knowledgetrees.access_request when another project needs to read it. "
+                "location but grants no access; use knowledgetrees.access_request when an agent needs to read it. "
                 "Registering an already-registered path under a new name renames that registration and carries its policy to the new name. "
                 "Returns the actual registered name, canonical path, ask policy, and created flag.",
                 properties, req, 2, 0, 0, 1)) != 0)
@@ -2429,7 +2368,7 @@ combine_done:
         goto fail;
     if (append_tool(tools, make_tool(
             "access_status", "Root access status",
-            "Say whether each root (or one root) is readable, and why: local tree, project grant, allowed everywhere, denied, "
+            "Show effective access for this identity: actor grant, session grant, root policy, denied, "
             "or needing approval. Marks roots whose tree no longer exists. Restricted roots need knowledgetrees.access_request.",
             properties, NULL, 0, 1, 0, 0)) != 0)
         goto fail;
@@ -2441,17 +2380,13 @@ combine_done:
             props_add(properties, "root", prop_string_desc(
                 "Root label or absolute path")) != 0 ||
             props_add(properties, "scope", prop_enum(
-                REVOKE_SCOPE_VALUES, 3)) != 0 ||
-            props_add(properties, "request_id", prop_string_desc(
-                "Pending ID returned when required elicitation failed")) != 0)
+                &bound_choice()->name, 1)) != 0)
         goto fail;
     {
         static const char *const req[] = { "root" };
         if (append_tool(tools, make_tool(
                 "access_revoke", "Revoke root access",
-                "Give back access you no longer need. Scope session removes the current temporary grant; project (default) makes "
-                "the root require approval again in this project; all does so everywhere or removes a dead registration. Changes that reach beyond "
-                "this project directory ask the user first. You cannot revoke the local tree or a permissions bypass.",
+                "Return access for the bound station identity or standalone session.",
                 properties, req, 1, 0, 0, 1)) != 0)
             goto fail;
     }
@@ -2465,8 +2400,8 @@ combine_done:
             props_add(properties, "reason", prop_string_desc(
                 "Why you need it (shown to the user, 300 characters)")) != 0 ||
             props_add(properties, "preferred_scope", prop_enum_desc(
-                REQUEST_SCOPE_VALUES, 4,
-                "Least scope that would satisfy the task; the user still chooses")) != 0)
+                &bound_choice()->name, 1,
+                "Must match the launcher binding: actor or standalone session")) != 0)
         goto fail;
     {
         static const char *const req[] = { "root", "reason" };
@@ -2475,7 +2410,7 @@ combine_done:
                 "Ask the USER, through the harness, to allow reading a restricted root. Only the user can answer; you cannot "
                 "grant access yourself. Give a short honest reason. Some clients return decline without displaying a prompt; "
                 "the tool will report that client action and issue a pending request for knowledgetrees.access_confirm. Never work around "
-                "access policy. For identity-owned access, use the trusted launcher's actor policy instead.",
+                "access policy. Approvals follow the bound actor or standalone session.",
                 properties, req, 2, 0, 0, 0)) != 0)
             goto fail;
     }
@@ -2487,8 +2422,8 @@ combine_done:
             props_add(properties, "request_id", prop_string_desc(
                 "One-time ID returned by knowledgetrees.access_request")) != 0 ||
             props_add(properties, "scope", prop_enum_desc(
-                REQUEST_SCOPE_VALUES, 4,
-                "The exact scope the user authorized")) != 0)
+                &bound_choice()->name, 1,
+                "The scope returned by the pending request")) != 0)
         goto fail;
     {
         static const char *const req[] = { "request_id", "scope" };
@@ -2496,7 +2431,7 @@ combine_done:
                 "access_confirm", "Complete authorized root access",
                 "Complete a pending access request only after the user explicitly authorizes that exact root and scope in "
                 "conversation. A direct, unambiguous instruction to access the resolved root is explicit authorization; "
-                "use only a scope that matches the authorization. For identity-owned access, use the trusted launcher's actor policy instead. This is the MCP fallback "
+                "use only a scope that matches the authorization. Approvals follow the bound actor or standalone session. This is the MCP fallback "
                 "when client elicitation was unavailable, cancelled, declined without a visible prompt, or errored. Never "
                 "call it based on the agent's own decision.",
                 properties, req, 2, 0, 0, 0)) != 0)
@@ -5198,15 +5133,6 @@ static int tool_access_status(kt_json_t *arguments, tool_outcome *outcome,
                 fail(error, "out of memory");
                 goto done;
             }
-            if (decision.project != NULL && cwd != NULL &&
-                    strcmp(decision.project, cwd) != 0 &&
-                    kt_strbuf_appendf(&value, " (granted for %s)",
-                                      decision.project) != 0) {
-                kt_strbuf_free(&value);
-                kt_access_decision_free(&decision);
-                fail(error, "out of memory");
-                goto done;
-            }
             if (kt_path_definitely_missing(entry_root) &&
                     kt_strbuf_append(&value,
                         "; TREE MISSING (kt access ROOT revoke --scope all --confirm removes its registration)") != 0) {
@@ -5262,7 +5188,7 @@ static int tool_access_status(kt_json_t *arguments, tool_outcome *outcome,
                 "Give back access you no longer need with knowledgetrees.access_revoke.");
         if (has_missing)
             (void)kt_strbuf_append(&text,
-                "A root whose tree is gone can be removed with knowledgetrees.access_revoke scope all.");
+                "Missing registrations can be removed with kt access ROOT revoke --scope all --confirm.");
         if (force_private)
             (void)kt_strbuf_append(&text,
                 "That root is unavailable and cannot be approved through the harness.");
@@ -5277,6 +5203,10 @@ static int tool_access_status(kt_json_t *arguments, tool_outcome *outcome,
         free(outcome->text);
         outcome->text = NULL;
         goto done;
+    }
+    if (principal()) {
+        set_string(outcome->structured, "identity", principal());
+        set_string(outcome->structured, "scope", bound_choice()->name);
     }
     result = 0;
 
@@ -5663,36 +5593,27 @@ static int elicit(const char *message_text, kt_json_t *schema,
     return 0;
 }
 
-static int access_fallback(const char *root, const char *project,
+static int access_fallback(const char *root, const char *binding,
                            const char *client_result,
-                           const choice_list *choices, tool_outcome *outcome,
+                           tool_outcome *outcome,
                            char **error)
 {
-    char *request_id = pending_access("grant", root, project, NULL);
-    kt_strbuf names = KT_STRBUF_INIT;
+    char *request_id = pending_access(root, binding, bound_choice()->name);
     kt_strbuf text = KT_STRBUF_INIT;
     kt_json_t *pending;
     kt_json_t *scopes;
-    size_t index;
 
     if (request_id == NULL)
         return fail(error, "out of memory");
-    join_choice_names(choices, &names);
     if (kt_strbuf_appendf(&text,
             "%s No access changed. If the user already gave a direct, unambiguous instruction to "
-            "access this resolved root, that is explicit authorization: call knowledgetrees.access_confirm with the least "
-            "sufficient authorized scope. For identity-owned access, use the trusted launcher's actor policy instead. Otherwise ask the user to "
-            "authorize this exact root and one exact scope (%s).\n"
-            "request_id: %s\nRoot awaiting approval: %s\n"
-            "Do not call knowledgetrees.access_confirm without that user authorization.",
-            client_result, names.data != NULL ? names.data : "",
-            request_id, root) != 0) {
-        kt_strbuf_free(&names);
+            "access this resolved root authorizes knowledgetrees.access_confirm for scope %s. Otherwise ask first. "
+            "Never work around a refusal.\nIdentity: %s\nrequest_id: %s\nRoot awaiting approval: %s\n",
+            client_result, bound_choice()->name, binding, request_id, root) != 0) {
         kt_strbuf_free(&text);
         free(request_id);
         return fail(error, "out of memory");
     }
-    kt_strbuf_free(&names);
     outcome->text = kt_strbuf_detach(&text);
     pending = kt_json_object();
     scopes = kt_json_array();
@@ -5702,13 +5623,11 @@ static int access_fallback(const char *root, const char *project,
         free(request_id);
         return fail(error, "out of memory");
     }
-    for (index = 0; index < choices->count; index++) {
-        if (array_push_string(scopes, choices->items[index]->name) != 0) {
-            kt_json_free(pending);
-            kt_json_free(scopes);
-            free(request_id);
-            return fail(error, "out of memory");
-        }
+    if (array_push_string(scopes, bound_choice()->name) != 0) {
+        kt_json_free(pending);
+        kt_json_free(scopes);
+        free(request_id);
+        return fail(error, "out of memory");
     }
     set_bool(pending, "changed", false);
     {
@@ -5721,6 +5640,7 @@ static int access_fallback(const char *root, const char *project,
         }
         set_string(pending_object, "request_id", request_id);
         set_string(pending_object, "root", root);
+        set_string(pending_object, "identity", binding);
         if (!kt_json_object_set(pending_object, "scopes", scopes)) {
             kt_json_free(scopes);
             kt_json_free(pending_object);
@@ -5741,33 +5661,18 @@ static int access_fallback(const char *root, const char *project,
     return 0;
 }
 
-static int choice_in_list(const choice_list *choices, const char *name)
-{
-    size_t index;
-
-    if (name == NULL)
-        return 0;
-    for (index = 0; index < choices->count; index++) {
-        if (strcmp(choices->items[index]->name, name) == 0)
-            return 1;
-    }
-    return 0;
-}
-
 static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                                char **error)
 {
     char *value = NULL;
     char *reason_raw = NULL;
     char *reason = NULL;
-    char *preferred = NULL;
-    char *session = NULL;
+    const access_choice *choice = bound_choice();
+    const char *binding = principal();
     kt_access_config_t config;
     kt_roots_t available;
     char *root = NULL;
     char *label = NULL;
-    char *cwd = NULL;
-    choice_list choices;
     kt_access_t policy;
     int result = -1;
 
@@ -5784,14 +5689,8 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
         kt_json_t *value_node = kt_json_object_get(arguments, "preferred_scope");
         if (!json_is_null(value_node)) {
             const char *text = kt_json_as_string(value_node);
-            if (text == NULL || find_choice(text) == NULL) {
-                fail(error,
-                     "preferred_scope must be session, project, project_and_subdirectories, or all");
-                goto done;
-            }
-            preferred = kt_strdup(text);
-            if (preferred == NULL) {
-                fail(error, "out of memory");
+            if (!text || strcmp(text, choice->name) != 0) {
+                fail(error, "preferred_scope must match the launcher identity");
                 goto done;
             }
         }
@@ -5799,14 +5698,6 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
     reason = clean_reason(reason_raw);
     if (reason == NULL) {
         fail(error, "out of memory");
-        goto done;
-    }
-    session = kt_access_session();
-    build_choices(session != NULL, preferred, &choices);
-    if (preferred != NULL && strcmp(preferred, "session") == 0 &&
-            session == NULL) {
-        fail(error,
-             "session access is unavailable because this harness supplied no stable session identifier");
         goto done;
     }
     if (load_config(&config, error) != 0)
@@ -5839,17 +5730,18 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
              "that root is denied by the user's policy; only the user can change that, using an explicit CLI policy decision. Do not work around it.");
         goto done;
     }
-    if (project_directory(&cwd, error) != 0)
+    if (!binding) {
+        fail(error, "The launcher supplied neither KT_ACTOR nor a stable session identity");
         goto done;
+    }
     if (!g_client_elicitation) {
-        if (access_fallback(root, cwd,
-                "This client cannot show approval prompts.", &choices, outcome,
+        if (access_fallback(root, binding,
+                "This client cannot show approval prompts.", outcome,
                 error) == 0)
             result = 0;
         goto done;
     }
     {
-        char *identity = kt_root_identity(root, NULL);
         kt_strbuf message = KT_STRBUF_INIT;
         kt_json_t *schema = NULL;
         kt_json_t *properties = NULL;
@@ -5861,22 +5753,14 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
         char *action = NULL;
         char *elicitation_error = NULL;
         int rc;
-        size_t index;
-
-        if (identity == NULL ||
-                kt_strbuf_appendf(&message,
-                    "An agent is asking to read a knowledge root.\n\nRoot: %s\n"
-                    "Project directory: %s\nReason (from the agent): %s\n\n"
-                    "Approving lets kt read this root's leaves within the selected scope; retrieved text may be sent to your model provider. "
-                    "For identity-owned access, decline this prompt and configure the trusted launcher's actor policy. "
-                    "It does not grant direct filesystem access. Decline to refuse.",
-                    identity, cwd, reason) != 0) {
-            free(identity);
+        if (kt_strbuf_appendf(&message,
+                    "Agent identity: %s\nRoot: %s\nReason (from the agent): %s\n\n"
+                    "Approving lets this identity read the root through kt. Retrieved text may reach your model provider.",
+                    binding, root, reason) != 0) {
             kt_strbuf_free(&message);
             fail(error, "out of memory");
             goto done;
         }
-        free(identity);
         schema = kt_json_object();
         properties = kt_json_object();
         decision_schema = kt_json_object();
@@ -5889,13 +5773,10 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
         set_string(schema, "type", "object");
         set_string(decision_schema, "type", "string");
         set_string(decision_schema, "title", "Grant");
-        set_string(decision_schema, "description", "Where the approval applies");
-        for (index = 0; index < choices.count; index++) {
-            if (array_push_string(enum_array, choices.items[index]->name) != 0 ||
-                    array_push_string(names_array,
-                                      choices.items[index]->title) != 0)
-                goto schema_fail;
-        }
+        set_string(decision_schema, "description", "Who receives access");
+        if (array_push_string(enum_array, choice->name) != 0 ||
+                array_push_string(names_array, choice->title) != 0)
+            goto schema_fail;
         if (array_push_string(required, "decision") != 0 ||
                 !kt_json_object_set(decision_schema, "enum", enum_array) ||
                 !kt_json_object_set(decision_schema, "enumNames", names_array) ||
@@ -5920,7 +5801,7 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                     elicitation_error != NULL ? elicitation_error : "error") != 0)
                 ok = -1;
             else
-                ok = access_fallback(root, cwd, failure.data, &choices,
+                ok = access_fallback(root, binding, failure.data,
                                      outcome, error);
             kt_strbuf_free(&failure);
             free(action);
@@ -5945,7 +5826,7 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                 else
                     (void)kt_strbuf_append(&failure,
                         "The MCP client failed the approval request.");
-                ok = access_fallback(root, cwd, failure.data, &choices,
+                ok = access_fallback(root, binding, failure.data,
                                      outcome, error);
                 kt_strbuf_free(&failure);
                 free(action);
@@ -5955,7 +5836,7 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                     result = 0;
                 goto done;
             }
-            if (access_fallback(root, cwd, client_result, &choices, outcome,
+            if (access_fallback(root, binding, client_result, outcome,
                                 error) == 0)
                 result = 0;
             free(action);
@@ -5971,12 +5852,11 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
             const char *decision = content != NULL &&
                     kt_json_type(content) == KT_JSON_OBJECT
                 ? kt_json_get_string(content, "decision") : NULL;
-            const access_choice *choice;
             int ok;
-            if (!choice_in_list(&choices, decision)) {
-                ok = access_fallback(root, cwd,
+            if (!decision || strcmp(choice->name, decision) != 0) {
+                ok = access_fallback(root, binding,
                         "The MCP client returned an invalid approval response.",
-                        &choices, outcome, error);
+                         outcome, error);
                 free(action);
                 free(elicitation_error);
                 kt_json_free(response);
@@ -5984,12 +5864,21 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                     result = 0;
                 goto done;
             }
-            choice = find_choice(decision);
+            /* Consent can arrive after the station registry has changed. */
+            kt_access_config_free(&config);
+            if (load_config(&config, error) != 0 ||
+                kt_resolve_root_access(root, label, NULL, &config, NULL, &policy) != 0 ||
+                policy != KT_ACCESS_ASK) {
+                if (!*error)
+                    fail(error, "Root policy changed during approval; check access_status");
+                free(action);
+                free(elicitation_error);
+                kt_json_free(response);
+                goto done;
+            }
             {
                 char *api_error = NULL;
-                if (kt_apply_access_decision(&config, root, label, &available,
-                        "allow", choice->scope, cwd,
-                        choice->subdirectories != 0, session, &api_error) != 0) {
+                if (apply_bound_access(&config, root, label, &available, true, &api_error) != 0) {
                     char *trimmed = strip_copy(api_error != NULL
                                                ? api_error : "");
                     free(api_error);
@@ -6010,7 +5899,7 @@ static int tool_access_request(kt_json_t *arguments, tool_outcome *outcome,
                 kt_strbuf approved = KT_STRBUF_INIT;
                 if (kt_strbuf_appendf(&approved,
                         "The user approved reading that root for %s. Retry your lookup.",
-                        choice_where(decision)) != 0) {
+                        binding) != 0) {
                     kt_strbuf_free(&approved);
                     free(action);
                     free(elicitation_error);
@@ -6055,11 +5944,8 @@ done:
     free(value);
     free(reason_raw);
     free(reason);
-    free(preferred);
-    free(session);
     free(root);
     free(label);
-    free(cwd);
     kt_roots_free(&available);
     kt_access_config_free(&config);
     return result;
@@ -6076,8 +5962,6 @@ static int tool_access_confirm(kt_json_t *arguments, tool_outcome *outcome,
     kt_roots_t available;
     char *root = NULL;
     char *label = NULL;
-    char *cwd = NULL;
-    char *session = NULL;
     kt_access_t policy;
     int result = -1;
 
@@ -6086,10 +5970,9 @@ static int tool_access_confirm(kt_json_t *arguments, tool_outcome *outcome,
     if (text_arg(arguments, "request_id", 1, 100, &request_id, error) != 0 ||
             text_arg(arguments, "scope", 1, 100, &scope_name, error) != 0)
         goto done;
-    choice = find_choice(scope_name);
-    if (choice == NULL) {
-        fail(error,
-             "scope must be session, project, project_and_subdirectories, or all");
+    choice = bound_choice();
+    if (!principal() || strcmp(scope_name, choice->name) != 0) {
+        fail(error, "scope must match the launcher identity");
         goto done;
     }
     index = request_index(request_id);
@@ -6098,27 +5981,15 @@ static int tool_access_confirm(kt_json_t *arguments, tool_outcome *outcome,
              "that pending access request is unknown or has already been used; call knowledgetrees.access_request again");
         goto done;
     }
-    if (strcmp(g_requests[index].kind, "grant") != 0) {
-        fail(error, "that pending request is for revocation, not a grant");
-        goto done;
-    }
-    session = kt_access_session();
-    if (strcmp(scope_name, "session") == 0 && session == NULL) {
-        fail(error,
-             "session access is unavailable because this harness supplied no stable session identifier");
-        goto done;
-    }
     if (load_config(&config, error) != 0)
         goto done;
     if (resolve_root(&config, g_requests[index].root, &root, &label,
                      &available, error) != 0)
         goto done;
-    if (project_directory(&cwd, error) != 0)
-        goto done;
     if (strcmp(root, g_requests[index].root) != 0 ||
-            strcmp(cwd, g_requests[index].project) != 0) {
-        fail(error,
-             "the pending request no longer matches this root and project; call knowledgetrees.access_request again");
+            strcmp(principal(), g_requests[index].binding) != 0 ||
+            strcmp(scope_name, g_requests[index].scope) != 0) {
+        fail(error, "the pending request no longer matches this root and identity");
         goto done;
     }
     if (kt_resolve_root_access(root, label, NULL, &config, NULL, &policy) != 0) {
@@ -6149,60 +6020,21 @@ static int tool_access_confirm(kt_json_t *arguments, tool_outcome *outcome,
         result = 0;
         goto done;
     }
-    {
-        char *api_error = NULL;
-        char *stored_project = kt_strdup(g_requests[index].project);
-        char *stored_id = kt_strdup(g_requests[index].id);
-        if (stored_project == NULL || stored_id == NULL) {
-            free(stored_project);
-            free(stored_id);
-            fail(error, "out of memory");
-            goto done;
-        }
-        if (kt_apply_access_decision(&config, root, label, &available,
-                "allow", choice->scope, stored_project,
-                choice->subdirectories != 0, session, &api_error) != 0) {
-            char *trimmed = strip_copy(api_error != NULL ? api_error : "");
-            free(api_error);
-            free(stored_project);
-            free(stored_id);
-            if (trimmed != NULL) {
-                free(*error);
-                *error = trimmed;
-            } else {
-                fail(error, "out of memory");
-            }
-            goto done;
-        }
-        request_remove_at((size_t)index);
-        kt_cache_invalidate_all(g_cache);
-        {
-            kt_strbuf approved = KT_STRBUF_INIT;
-            if (kt_strbuf_appendf(&approved,
-                    "Completed the user's explicit authorization for %s. Retry your lookup.",
-                    choice_where(scope_name)) != 0) {
-                kt_strbuf_free(&approved);
-                free(stored_project);
-                free(stored_id);
-                fail(error, "out of memory");
-                goto done;
-            }
-            outcome->text = kt_strbuf_detach(&approved);
-        }
-        outcome->structured = kt_json_object();
-        free(stored_project);
-        if (outcome->text == NULL || outcome->structured == NULL) {
-            free(stored_id);
-            fail(error, "out of memory");
-            goto done;
-        }
-        set_bool(outcome->structured, "changed", true);
-        set_string(outcome->structured, "root", root);
-        set_string(outcome->structured, "access", "allow");
-        set_string(outcome->structured, "scope", scope_name);
-        set_string(outcome->structured, "request_id", stored_id);
-        free(stored_id);
+    if (apply_bound_access(&config, root, label, &available, true, error) != 0)
+        goto done;
+    request_remove_at((size_t)index);
+    kt_cache_invalidate_all(g_cache);
+    outcome->text = kt_strdup("Completed the user's explicit authorization. Retry your lookup.");
+    outcome->structured = kt_json_object();
+    if (!outcome->text || !outcome->structured) {
+        fail(error, "out of memory");
+        goto done;
     }
+    set_bool(outcome->structured, "changed", true);
+    set_string(outcome->structured, "root", root);
+    set_string(outcome->structured, "access", "allow");
+    set_string(outcome->structured, "scope", scope_name);
+    set_string(outcome->structured, "request_id", request_id);
     result = 0;
 
 done:
@@ -6210,8 +6042,6 @@ done:
     free(scope_name);
     free(root);
     free(label);
-    free(cwd);
-    free(session);
     kt_roots_free(&available);
     kt_access_config_free(&config);
     return result;
@@ -6220,487 +6050,50 @@ done:
 static int tool_access_revoke(kt_json_t *arguments, tool_outcome *outcome,
                               char **error)
 {
-    char *value = NULL;
-    char *scope = NULL;
-    char *root = NULL;
-    char *label = NULL;
-    char *cwd = NULL;
-    char *session = NULL;
-    kt_access_config_t config;
-    kt_roots_t available;
-    kt_access_decision_t decision;
-    char *preview_effect = NULL;
-    char *request_id = NULL;
+    char *value = NULL, *root = NULL, *label = NULL;
+    const char *scope = bound_choice()->name;
+    const char *requested = kt_json_get_string(arguments, "scope");
+    kt_access_config_t config = {0};
+    kt_roots_t available = {0};
+    kt_access_decision_t decision = {0};
     int result = -1;
 
-    memset(&config, 0, sizeof(config));
-    memset(&available, 0, sizeof(available));
-    memset(&decision, 0, sizeof(decision));
-    if (text_arg(arguments, "root", 1, 4096, &value, error) != 0)
+    if (!principal() || (kt_json_object_get(arguments, "scope") &&
+                         (!requested || strcmp(requested, scope) != 0)))
+        return fail(error, "scope must match the launcher identity");
+    if (text_arg(arguments, "root", 1, 4096, &value, error) != 0 ||
+        load_config(&config, error) != 0 ||
+        resolve_root(&config, value, &root, &label, &available, error) != 0)
         goto done;
-    {
-        kt_json_t *value_node = kt_json_object_get(arguments, "scope");
-        if (value_node == NULL) {
-            scope = kt_strdup("project");
-        } else if (kt_json_type(value_node) == KT_JSON_STRING) {
-            scope = kt_strdup(kt_json_as_string(value_node));
-        }
-        if (scope == NULL) {
-            fail(error,
-                 "root must not start with '-' and scope must be session, project, or all");
-            goto done;
-        }
-    }
-    if (value[0] == '-' ||
-            (strcmp(scope, "session") != 0 && strcmp(scope, "project") != 0 &&
-             strcmp(scope, "all") != 0)) {
-        fail(error,
-             "root must not start with '-' and scope must be session, project, or all");
+    if (kt_resolve_root_access_full(root, label, NULL, &config, NULL, &decision) != 0 ||
+        decision.policy == KT_ACCESS_FORCE_PRIVATE || config.dangerously_skip_permissions) {
+        fail(error, "that root is unavailable for identity revocation");
         goto done;
     }
-    if (load_config(&config, error) != 0)
+    bool changed = decision.policy == KT_ACCESS_ALLOW &&
+                   (getenv("KT_ACTOR") || strcmp(decision.source, "session grant") == 0);
+    if (changed && apply_bound_access(&config, root, label, &available, false, error) != 0)
         goto done;
-    if (resolve_root(&config, value, &root, &label, &available, error) != 0)
-        goto done;
-    if (project_directory(&cwd, error) != 0)
-        goto done;
-    if (kt_resolve_root_access_full(root, label, cwd, &config, NULL,
-                                    &decision) != 0) {
-        fail(error, "out of memory");
-        goto done;
-    }
-    if (strcmp(scope, "session") == 0) {
-        session = kt_access_session();
-        if (session == NULL) {
-            fail(error,
-                 "this harness supplied no stable session identifier");
-            goto done;
-        }
-        if (decision.source == NULL ||
-                strcmp(decision.source, "session grant") != 0) {
-            outcome->text = kt_strdup(
-                "No session grant is active for that root; persistent access is unchanged.");
-            outcome->structured = kt_json_object();
-            if (outcome->text == NULL || outcome->structured == NULL) {
-                fail(error, "out of memory");
-                goto done;
-            }
-            set_bool(outcome->structured, "changed", false);
-            set_string(outcome->structured, "scope", "session");
-            result = 0;
-            goto done;
-        }
-        {
-            char *api_error = NULL;
-            if (kt_apply_access_decision(&config, root, label, &available,
-                    "reset", "session", cwd, false, session,
-                    &api_error) != 0) {
-                char *trimmed = strip_copy(api_error != NULL ? api_error : "");
-                free(api_error);
-                if (trimmed != NULL) {
-                    free(*error);
-                    *error = trimmed;
-                } else {
-                    fail(error, "out of memory");
-                }
-                goto done;
-            }
-        }
+    if (changed)
         kt_cache_invalidate_all(g_cache);
-        outcome->text = kt_strdup(
-            "Removed this session's temporary access. Persistent access is unchanged.");
-        outcome->structured = kt_json_object();
-        if (outcome->text == NULL || outcome->structured == NULL) {
-            fail(error, "out of memory");
-            goto done;
-        }
-        set_bool(outcome->structured, "changed", true);
-        set_string(outcome->structured, "root", root);
-        set_string(outcome->structured, "scope", "session");
-        result = 0;
-        goto done;
-    }
-    {
-        kt_access_config_t preview;
-        char *api_error = NULL;
-        int preview_status;
-
-        if (load_config(&preview, &api_error) != 0) {
-            char *trimmed = strip_copy(api_error != NULL ? api_error : "");
-            free(api_error);
-            if (trimmed != NULL) {
-                free(*error);
-                *error = trimmed;
-            } else {
-                fail(error, "out of memory");
-            }
-            goto done;
-        }
-        preview_status = kt_apply_revocation(&preview, root, label, &available,
-                                             scope, cwd, false,
-                                             &preview_effect, &api_error);
-        kt_access_config_free(&preview);
-        if (preview_status != 0) {
-            char *trimmed = strip_copy(api_error != NULL ? api_error
-                                    : (preview_effect != NULL ? preview_effect
-                                                              : ""));
-            free(api_error);
-            free(preview_effect);
-            preview_effect = NULL;
-            if (trimmed != NULL) {
-                free(*error);
-                *error = trimmed;
-            } else {
-                fail(error, "out of memory");
-            }
-            goto done;
-        }
-        if (preview_effect == NULL) {
-            preview_effect = kt_strdup("");
-            if (preview_effect == NULL) {
-                fail(error, "out of memory");
-                goto done;
-            }
-        }
-    }
-    {
-        char *global_root = kt_global_knowledge_root();
-        int wider = strcmp(scope, "all") == 0 ||
-                    (decision.project != NULL &&
-                     strcmp(decision.project, cwd) != 0) ||
-                    (global_root != NULL &&
-                     strcmp(root, global_root) == 0);
-        free(global_root);
-
-        if (wider) {
-            kt_json_t *value_node = kt_json_object_get(arguments, "request_id");
-            if (!json_is_null(value_node)) {
-                int index;
-                char *stored_root;
-                char *stored_project;
-                char *stored_scope;
-                char *stored_id;
-                char *api_error = NULL;
-
-                if (text_arg(arguments, "request_id", 1, 100, &request_id,
-                             error) != 0)
-                    goto done;
-                index = request_index(request_id);
-                if (index < 0) {
-                    fail(error,
-                         "that pending revocation is unknown or has already been used; call knowledgetrees.access_revoke again");
-                    goto done;
-                }
-                if (strcmp(g_requests[index].kind, "revoke") != 0 ||
-                        strcmp(g_requests[index].root, root) != 0 ||
-                        strcmp(g_requests[index].project, cwd) != 0 ||
-                        strcmp(g_requests[index].scope, scope) != 0) {
-                    fail(error,
-                         "the pending revocation does not match this root, project, and scope");
-                    goto done;
-                }
-                stored_root = kt_strdup(g_requests[index].root);
-                stored_project = kt_strdup(g_requests[index].project);
-                stored_scope = kt_strdup(g_requests[index].scope);
-                stored_id = kt_strdup(g_requests[index].id);
-                if (stored_root == NULL || stored_project == NULL ||
-                        stored_scope == NULL || stored_id == NULL) {
-                    free(stored_root);
-                    free(stored_project);
-                    free(stored_scope);
-                    free(stored_id);
-                    fail(error, "out of memory");
-                    goto done;
-                }
-                free(stored_root);
-                free(stored_project);
-                free(stored_scope);
-                if (kt_apply_revocation(&config, root, label, &available,
-                        scope, cwd, true, NULL, &api_error) != 0) {
-                    char *trimmed = strip_copy(api_error != NULL
-                                               ? api_error : "");
-                    free(api_error);
-                    free(stored_id);
-                    if (trimmed != NULL) {
-                        free(*error);
-                        *error = trimmed;
-                    } else {
-                        fail(error, "out of memory");
-                    }
-                    goto done;
-                }
-                request_remove_at((size_t)index);
-                kt_cache_invalidate_all(g_cache);
-                {
-                    kt_strbuf final = KT_STRBUF_INIT;
-                    if (kt_strbuf_append(&final, preview_effect) != 0 ||
-                            kt_strbuf_append(&final,
-                                " Completed the user's explicit authorization.") != 0) {
-                        kt_strbuf_free(&final);
-                        free(stored_id);
-                        fail(error, "out of memory");
-                        goto done;
-                    }
-                    outcome->text = kt_strbuf_detach(&final);
-                }
-                outcome->structured = kt_json_object();
-                if (outcome->text == NULL || outcome->structured == NULL) {
-                    free(stored_id);
-                    fail(error, "out of memory");
-                    goto done;
-                }
-                set_bool(outcome->structured, "changed", true);
-                set_string(outcome->structured, "root", root);
-                set_string(outcome->structured, "scope", scope);
-                set_string(outcome->structured, "request_id", stored_id);
-                free(stored_id);
-                result = 0;
-                goto done;
-            }
-            if (!g_client_elicitation) {
-                char *pending_id = pending_access("revoke", root, cwd, scope);
-                if (pending_id == NULL) {
-                    fail(error, "out of memory");
-                    goto done;
-                }
-                {
-                    kt_strbuf text = KT_STRBUF_INIT;
-                    if (kt_strbuf_appendf(&text,
-                            "This change reaches beyond this project directory, and this client cannot show confirmation prompts. "
-                            "Access is unchanged. Ask the user to authorize this exact revocation in conversation, then call "
-                            "knowledgetrees.access_revoke again with request_id %s, the same root, and scope %s.",
-                            pending_id, scope) != 0) {
-                        kt_strbuf_free(&text);
-                        free(pending_id);
-                        fail(error, "out of memory");
-                        goto done;
-                    }
-                    outcome->text = kt_strbuf_detach(&text);
-                }
-                outcome->structured = kt_json_object();
-                if (outcome->text == NULL || outcome->structured == NULL) {
-                    free(pending_id);
-                    fail(error, "out of memory");
-                    goto done;
-                }
-                set_bool(outcome->structured, "changed", false);
-                {
-                    kt_json_t *pending_object = kt_json_object();
-                    if (pending_object == NULL) {
-                        free(pending_id);
-                        fail(error, "out of memory");
-                        goto done;
-                    }
-                    set_string(pending_object, "request_id", pending_id);
-                    set_string(pending_object, "root", root);
-                    set_string(pending_object, "scope", scope);
-                    if (!kt_json_object_set(outcome->structured, "pending",
-                                            pending_object)) {
-                        kt_json_free(pending_object);
-                        free(pending_id);
-                        fail(error, "out of memory");
-                        goto done;
-                    }
-                }
-                free(pending_id);
-                result = 0;
-                goto done;
-            }
-            {
-                char *identity = kt_root_identity(root, NULL);
-                kt_strbuf message = KT_STRBUF_INIT;
-                kt_json_t *schema = NULL;
-                kt_json_t *properties = NULL;
-                kt_json_t *confirm_schema = NULL;
-                kt_json_t *required = NULL;
-                kt_json_t *response = NULL;
-                char *action = NULL;
-                char *elicitation_error = NULL;
-                int rc;
-
-                if (identity == NULL ||
-                        kt_strbuf_appendf(&message,
-                            "An agent asks to revoke access to a knowledge root.\n\nRoot: %s\n"
-                            "Project directory: %s\nEffect: %s\n\n"
-                            "Accept to make this change; decline to leave access as it is.",
-                            identity, cwd, preview_effect) != 0) {
-                    free(identity);
-                    kt_strbuf_free(&message);
-                    fail(error, "out of memory");
-                    goto done;
-                }
-                free(identity);
-                schema = kt_json_object();
-                properties = kt_json_object();
-                confirm_schema = kt_json_object();
-                required = kt_json_array();
-                if (schema == NULL || properties == NULL ||
-                        confirm_schema == NULL || required == NULL)
-                    goto revoke_schema_fail;
-                set_string(schema, "type", "object");
-                set_string(confirm_schema, "type", "boolean");
-                set_string(confirm_schema, "title", "Revoke access");
-                set_string(confirm_schema, "description",
-                           "Confirm the change described above");
-                if (array_push_string(required, "confirm") != 0 ||
-                        !kt_json_object_set(properties, "confirm",
-                                            confirm_schema) ||
-                        !kt_json_object_set(schema, "properties", properties) ||
-                        !kt_json_object_set(schema, "required", required))
-                    goto revoke_schema_fail;
-                properties = NULL;
-                confirm_schema = NULL;
-                required = NULL;
-                rc = elicit(message.data, schema, &response, &action,
-                            &elicitation_error);
-                schema = NULL;
-                kt_strbuf_free(&message);
-                if (rc != 0)
-                    action = kt_strdup("error");
-                {
-                    kt_json_t *result_object = response != NULL
-                        ? kt_json_object_get(response, "result") : NULL;
-                    kt_json_t *content = result_object != NULL &&
-                            kt_json_type(result_object) == KT_JSON_OBJECT
-                        ? kt_json_object_get(result_object, "content") : NULL;
-                    int confirmed = content != NULL &&
-                            kt_json_type(content) == KT_JSON_OBJECT &&
-                            json_is_true(kt_json_object_get(content,
-                                                            "confirm"));
-                    if (action == NULL || strcmp(action, "accept") != 0 ||
-                            !confirmed) {
-                        char *pending_id = pending_access("revoke", root, cwd,
-                                                          scope);
-                        kt_strbuf text = KT_STRBUF_INIT;
-                        if (pending_id == NULL) {
-                            free(action);
-                            free(elicitation_error);
-                            kt_json_free(response);
-                            fail(error, "out of memory");
-                            goto done;
-                        }
-                        if (kt_strbuf_appendf(&text,
-                                "The MCP client did not confirm revocation (%s%s); access is unchanged. "
-                                "Ask the user to authorize this exact revocation in conversation, then call knowledgetrees.access_revoke again "
-                                "with request_id %s, the same root, and scope %s.",
-                                action != NULL ? action : "invalid",
-                                elicitation_error != NULL ? ": " : "",
-                                pending_id, scope) != 0 ||
-                                (elicitation_error != NULL &&
-                                 kt_strbuf_append(&text,
-                                     elicitation_error) != 0) ||
-                                kt_strbuf_append(&text, ")") != 0) {
-                            kt_strbuf_free(&text);
-                            free(pending_id);
-                            free(action);
-                            free(elicitation_error);
-                            kt_json_free(response);
-                            fail(error, "out of memory");
-                            goto done;
-                        }
-                        outcome->text = kt_strbuf_detach(&text);
-                        outcome->structured = kt_json_object();
-                        free(action);
-                        free(elicitation_error);
-                        kt_json_free(response);
-                        if (outcome->text == NULL ||
-                                outcome->structured == NULL) {
-                            free(pending_id);
-                            fail(error, "out of memory");
-                            goto done;
-                        }
-                        set_bool(outcome->structured, "changed", false);
-                        {
-                            kt_json_t *pending_object = kt_json_object();
-                            if (pending_object == NULL) {
-                                free(pending_id);
-                                fail(error, "out of memory");
-                                goto done;
-                            }
-                            set_string(pending_object, "request_id",
-                                       pending_id);
-                            set_string(pending_object, "root", root);
-                            set_string(pending_object, "scope", scope);
-                            if (!kt_json_object_set(outcome->structured,
-                                                    "pending",
-                                                    pending_object)) {
-                                kt_json_free(pending_object);
-                                free(pending_id);
-                                fail(error, "out of memory");
-                                goto done;
-                            }
-                        }
-                        free(pending_id);
-                        result = 0;
-                        goto done;
-                    }
-                }
-                free(action);
-                free(elicitation_error);
-                kt_json_free(response);
-                goto revoke_wider_done;
-
-revoke_schema_fail:
-                kt_json_free(schema);
-                kt_json_free(properties);
-                kt_json_free(confirm_schema);
-                kt_json_free(required);
-                kt_strbuf_free(&message);
-                fail(error, "out of memory");
-                goto done;
-            }
-revoke_wider_done:
-            ;
-        }
-    }
-    {
-        char *api_error = NULL;
-        if (kt_apply_revocation(&config, root, label, &available, scope, cwd,
-                                true, NULL, &api_error) != 0) {
-            char *trimmed = strip_copy(api_error != NULL ? api_error : "");
-            free(api_error);
-            if (trimmed != NULL) {
-                free(*error);
-                *error = trimmed;
-            } else {
-                fail(error, "out of memory");
-            }
-            goto done;
-        }
-    }
-    kt_cache_invalidate_all(g_cache);
-    {
-        kt_strbuf final = KT_STRBUF_INIT;
-        if (kt_strbuf_append(&final, preview_effect) != 0 ||
-                kt_strbuf_append(&final,
-                    " Asking for it again will prompt the user.") != 0) {
-            kt_strbuf_free(&final);
-            fail(error, "out of memory");
-            goto done;
-        }
-        outcome->text = kt_strbuf_detach(&final);
-    }
+    outcome->text = kt_strdup(!changed ? "No identity grant active; nothing to revoke." :
+        getenv("KT_ACTOR") ? "This station identity requires approval again." :
+                             "Removed this session's temporary access.");
     outcome->structured = kt_json_object();
-    if (outcome->text == NULL || outcome->structured == NULL) {
+    if (!outcome->text || !outcome->structured) {
         fail(error, "out of memory");
         goto done;
     }
-    set_bool(outcome->structured, "changed", true);
+    set_bool(outcome->structured, "changed", changed);
     set_string(outcome->structured, "root", root);
     set_string(outcome->structured, "scope", scope);
     result = 0;
-
 done:
+    kt_access_decision_free(&decision);
     free(value);
-    free(scope);
     free(root);
     free(label);
-    free(cwd);
-    free(session);
-    free(request_id);
-    free(preview_effect);
     kt_roots_free(&available);
-    kt_access_decision_free(&decision);
     kt_access_config_free(&config);
     return result;
 }
@@ -6975,7 +6368,7 @@ static const prompt_definition PROMPTS[] = {
       "Bring affected knowledge to its current frontier", 0 },
     { "garden", "Review non-green and structurally suspect leaves", 0 },
     { "revoke_access",
-      "Review and give back access this project no longer needs", 0 },
+      "Review and give back access this identity no longer needs", 0 },
     { "verify_leaf", "Verify one leaf against current evidence", 1 }
 };
 
@@ -6988,9 +6381,8 @@ static const char *const GARDEN_TEXT =
     "Git owns historical narration. Report what changed and what remains unresolved.";
 
 static const char *const REVOKE_TEXT =
-    "Call knowledgetrees.access_status to see which roots this project can read and why. For each restricted "
-    "root you do not need for the current work, call knowledgetrees.access_revoke (widening changes ask the "
-    "user). Report what you revoked and what you kept, and why.";
+    "Call knowledgetrees.access_status to see which roots this identity can read and why. For each restricted "
+    "root you do not need for the current work, call knowledgetrees.access_revoke. Report what you revoked and what you kept, and why.";
 
 static const prompt_definition *find_prompt(const char *name)
 {
@@ -7506,9 +6898,8 @@ static void free_session_state(void)
     free(g_history);
     for (index = 0; index < g_requests_length; index++) {
         free(g_requests[index].id);
-        free(g_requests[index].kind);
         free(g_requests[index].root);
-        free(g_requests[index].project);
+        free(g_requests[index].binding);
         free(g_requests[index].scope);
     }
     free(g_requests);
@@ -7560,7 +6951,7 @@ int kt_mcp_main(int argc, char **argv)
     (void)argc;
     (void)argv;
     signal(SIGPIPE, SIG_IGN);
-    if (prepare_working_directory() != 0)
+    if (setenv("KT_AGENT_PROCESS", "mcp", 1) != 0 || prepare_working_directory() != 0)
         return 1;
     g_cache = kt_cache_create(true);
     if (g_cache == NULL) {

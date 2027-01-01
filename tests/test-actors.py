@@ -24,7 +24,9 @@ def main():
         config.write_text(json.dumps(original))
         env = {**os.environ, 'KT_CONFIG': str(config), 'KT_GLOBAL_ROOT': str(base / 'global'),
                'KT_MCP_CLI': str(CLI), 'KT_ACCESS_STATE_DIR': str(base / 'state')}
-        env.pop('KT_ACTOR', None)
+        for key in ('KT_ACTOR', 'KT_SESSION_ID', 'COINTOS_OPENCODE_SESSION',
+                    'CODEX_THREAD_ID', 'OPENCODE_SESSION_ID'):
+            env.pop(key, None)
 
         def command(*args, actor=None, cwd=projects[0], expected=0):
             selected = {**env, **({'KT_ACTOR': actor} if actor is not None else {})}
@@ -87,6 +89,22 @@ def main():
                 return json.dumps(result)
         assert 'Actor fixture knowledge' in mcp('coin')
         assert 'Actor fixture knowledge' not in mcp(None)
+        # A legacy directory grant must not follow an agent into a checkout.
+        tree = projects[0] / '.knowledge'
+        (tree / 'private.md').write_text('Private checkout answer.')
+        current = json.loads(config.read_text())
+        current['projects'][str(projects[0])] = {str(vault): 'allow'}
+        current['actors']['restricted'] = {'default': 'allow', 'roots': {str(tree): 'deny'}}
+        config.write_text(json.dumps(current))
+        command('open', 'vault:answer.md', actor='peer', expected=3)
+        command('open', 'local:private.md', actor='peer', expected=3)
+        command('open', 'local:private.md', actor='restricted', expected=3)
+        assert 'Private checkout' in command('open', 'local:private.md', actor='coin')
+        current['roots']['checkout'] = {'path': str(tree), 'access': 'force-private'}
+        config.write_text(json.dumps(current))
+        command('open', 'local:private.md', actor='coin', expected=3)
+        del current['roots']['checkout']
+        config.write_text(json.dumps(current))
         # A new worktree's actor grant must not override a nested denial.
         work = base / 'other checkout' / '.knowledge'
         restricted = work / 'what' / 'is'

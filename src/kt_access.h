@@ -310,7 +310,9 @@ int kt_require_leaf_root(const kt_access_config_t *config, const char *path,
 /* Session state                                                       */
 /* ------------------------------------------------------------------ */
 
-/* KT_SESSION_ID, CODEX_THREAD_ID, OPENCODE_SESSION_ID (first non-empty). */
+/* Borrowed standalone session ID; station actor policy takes precedence. */
+const char *kt_session_identity(void);
+bool kt_agent_process(void);
 char *kt_access_session(void);
 
 /* $KT_ACCESS_STATE_DIR, else $XDG_STATE_HOME/knowledgetrees, else

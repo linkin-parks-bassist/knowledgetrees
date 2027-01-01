@@ -34,7 +34,7 @@ inject its complete proof-free output: canonical procedure, every accessible anc
 orientation from `~` down to the working directory in descending order, and dictionary.
 Startup does not require a separate agent-side proof sweep. Direct `kt info` includes its proof result, which needs no automatic repeat. Project proof commands never execute inside the startup hook. Inaccessible ancestor trees are skipped. Resume, clear, and
 compact lifecycle sources count as startup refreshes where the harness supports
-them. An exact local tree without `where/am/i.md` is noted. If no accessible ancestor
+them. An accessible exact local tree without `where/am/i.md` is noted. If no accessible ancestor
 orientation is available, it falls back to the global orientation. A genuinely
 failed `kt info` is reported in context and must be
 diagnosed before the tree is trusted.

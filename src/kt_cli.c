@@ -594,8 +594,9 @@ static const command_help COMMAND_HELP[] = {
       "  --confirm             required for a user-authorized policy change\n"
       "  root                  root label or absolute root path\n"
       "  decision              revoke narrows access already granted\n"
-      "  --scope SCOPE         session, project (this directory), or all\n"
-      "  --subdirectories      extend a project approval to descendant directories\n" },
+      "  --scope SCOPE         session or all; project is for unbound human CLI use only\n"
+      "  --subdirectories      extend a human CLI approval to descendants\n"
+      "  For station identities use kt actor NAME DECISION --root ROOT --confirm\n" },
     { "grants",
       "usage: kt grants [-h] [--json] [root]",
       "list each root's effective access and why, including roots whose tree is gone",
@@ -2532,7 +2533,7 @@ static int cmd_access(int argc, char **argv, int start)
     char *cwd = getcwd(NULL, 0);
     const char *root_arg = NULL;
     const char *decision_arg = NULL;
-    const char *scope = "project";
+    const char *scope = kt_session_identity() && !getenv("KT_ACTOR") ? "session" : "project";
     char *session = NULL;
     int subdirectories = 0;
     int confirmed = 0;
@@ -2639,6 +2640,15 @@ static int cmd_access(int argc, char **argv, int start)
     }
     if (strcmp(decision_arg, "force-private") == 0)
         scope = "all";
+    if (kt_agent_process() && strcmp(scope, "all") != 0 &&
+        (getenv("KT_ACTOR") || strcmp(scope, "project") == 0)) {
+        kt_roots_free(&available);
+        kt_access_config_free(&config);
+        free(root);
+        free(label_value);
+        free(cwd);
+        return fail_access_text("kt: use the launcher identity with knowledgetrees.access_request or kt actor NAME DECISION --root ROOT --confirm");
+    }
     session = kt_access_session();
     if (strcmp(decision_arg, "revoke") == 0 &&
         strcmp(scope, "session") == 0) {
@@ -2684,8 +2694,11 @@ static int cmd_access(int argc, char **argv, int start)
         return fail_message(
             "--subdirectories applies only to persistent project approvals");
     }
-    if (strcmp(scope, "all") == 0) {
-        printf("Root: %s\nScope: %s (all projects)\n",
+    if (strcmp(scope, "session") == 0) {
+        printf("Root: %s\nSession: %s\n",
+               current == KT_ACCESS_FORCE_PRIVATE ? "(force-private)" : root, session);
+    } else if (strcmp(scope, "all") == 0) {
+        printf("Root: %s\nScope: %s (root-wide)\n",
                current == KT_ACCESS_FORCE_PRIVATE ? "(force-private)" : root,
                scope);
     } else {

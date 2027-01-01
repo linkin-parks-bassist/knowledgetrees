@@ -36,6 +36,7 @@ def main():
         alias.symlink_to(first)
         config = base / 'config.json'
         config.write_text(json.dumps({'roots': {
+            'fixture': {'path': str(local), 'access': 'allow'},
             'alias': {'path': str(alias), 'access': 'allow'},
             'nested': {'path': str(nested), 'access': 'allow'}}}))
         # No sibling CLI, PATH lookup, or inherited actor/session settings.
