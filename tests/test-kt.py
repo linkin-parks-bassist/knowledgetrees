@@ -271,6 +271,13 @@ def main():
         assert run("open", str(global_root / leaf)) == content
         assert str(local) in run("roots") and str(global_root) in run("roots")
         assert "Test orientation." in run()
+        # A long first word forces a byte cutoff rather than a word break.
+        orientation = local / "where/am/i.md"
+        original = orientation.read_text()
+        orientation.write_text("x" + "界" * 240)
+        for options, width in [((), 240), (("--pretty",), 600)]:
+            assert "x" + "界" * ((width - 1) // 3) + " …" in run(*options)
+        orientation.write_text(original)
         assert str(local) in run("roots", cwd=local)
         global_only = run("roots", cwd=base)
         assert str(global_root) in global_only and "local\tallow\t" not in global_only

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2026-12-31T15:03:23+00:00"
+revised_at: "2027-01-02T10:11:40+00:00"
 ---
 
 Run `python3 -B tests/test-proofs.py`. It checks that every executable predicate
@@ -17,7 +17,7 @@ The duplicate-registration fixture invokes `kt prove` from a sibling directory w
 
 Proofs start with standard input connected to `/dev/null`. The CLI fixture checks that Python sees EOF while the caller's next record remains unread. The persistent server fixture in `tests/test-mcp.py` checks that shell `read` sees EOF without waiting for another request or the proof timeout.
 
-The shell fixture supplies a failing `BASH_ENV` and inherited shell options. A Bash proof and its child run without that startup file while retaining strict mode and a project variable. A failing Python fixture verifies the bounded stderr tail in the default text report without leaking stdout into the summary.
+The shell fixture supplies a failing `BASH_ENV` and inherited shell options. A Bash proof and its child run without that startup file while retaining strict mode and a project variable. A failing Python fixture verifies the bounded stderr tail in the default text report without leaking stdout into the summary. The verbose fixture checks that the 4096-byte previews of failed proof stdout and stderr stop before a partial UTF-8 character.
 
 Recurring-expiry fixtures derive their timestamps from the current UTC time:
 the green fixture is checked now and the expired fixture three weeks earlier.

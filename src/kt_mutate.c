@@ -3689,7 +3689,10 @@ static char *clipped(const char *value)
         char *copy = kt_strndup(value + start, end - start);
         return copy != NULL ? copy : kt_strdup("");
     }
-    (void)kt_strbuf_append_len(&buffer, value + start, 4096);
+    end = start + 4096;
+    while (end > start && ((unsigned char)value[end] & 0xc0) == 0x80)
+        end--;
+    (void)kt_strbuf_append_len(&buffer, value + start, end - start);
     (void)kt_strbuf_append(&buffer, "\n... output truncated");
     return kt_strbuf_detach(&buffer);
 }

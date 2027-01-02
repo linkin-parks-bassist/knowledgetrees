@@ -348,8 +348,11 @@ static char *shorten_body(const char *text, size_t width)
         size_t cut = width;
         while (cut > 0 && buffer.data[cut] != ' ')
             cut--;
-        if (cut == 0)
+        if (cut == 0) {
             cut = width;
+            while (cut && ((unsigned char)buffer.data[cut] & 0xc0) == 0x80)
+                cut--;
+        }
         buffer.data[cut] = '\0';
         buffer.len = cut;
         while (buffer.len > 0 &&

@@ -1,11 +1,11 @@
 ---
 status: green
-revised_at: "2026-09-27T14:44:12+10:00"
+revised_at: "2027-01-02T10:12:54+00:00"
 ---
 
 Use `.knowledge/` for this repository’s operational knowledge and `example/` for the visible distributable corpus. Run `kt prove --local` for the project root and `kt prove --root example` for the specimen. Update each only when its distinct scope requires it. Never put repository requirements, planned work, or publication status in `example/`, or use it for project orientation. Keep the CLI, README, public `example/` guidance, installed global guidance, and operational `.knowledge/` aligned with the flat leaf metadata contract.
 
-Current truth is the first priority. When behavior or evidence changes, identify the owning leaves and reconcile all affected instructions before relying on them or reporting completion. A brown leaf is a priority-one incident even at idle startup: the first response reports it to the user, then all work is limited to diagnosis, remediation, and re-checking until brown clears or the user explicitly permits ignoring that specific status. Compare the CLI and tests with README, startup hook payloads, installer templates, public example guidance, local and installed leaves. Read the relevant claims; a passing proof or string search alone cannot establish semantic consistency. Refresh generated and installed copies when authorized and check their drift.
+Check active guidance against current evidence before relying on it. A brown leaf takes priority even at idle startup: report it immediately and reconcile before resuming unless the user explicitly permits ignoring that status. See `example/how/to/use/knowledgetrees.md` for the reconciliation procedure. Passing proofs cannot establish semantic consistency.
 
 For each change:
 

@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2027-01-02T03:12:20+00:00"
+revised_at: "2027-01-02T10:11:40+00:00"
 ---
 
 A shared C11 core library (`src/kt_*.{h,c}`, built via `Makefile` with `gcc -std=c11 -Wall -Wextra -O2`) compiles into three native binaries—`tools/kt`, `tools/kt-mcp`, and `tools/kt-hooks`. Each binary links the core directly. MCP tool dispatch does not start a CLI process. A requested proof can still run its own commands.
@@ -17,7 +17,7 @@ A shared C11 core library (`src/kt_*.{h,c}`, built via `Makefile` with `gcc -std
 
 ## Binaries and harness integration
 
-- `tools/kt` (`src/kt_cli.c`): native CLI entrypoint with full subcommand, flag, exit-code (including exit 5 for oversize answers), and non-interactive policy changes requiring `--confirm`.
+- `tools/kt` (`src/kt_cli.c`): native CLI entrypoint with full subcommand, flag, exit-code (including exit 5 for oversize answers), and non-interactive policy changes requiring `--confirm`. When the first word exceeds the orientation preview budget, compact and pretty output clip it at a UTF-8 boundary (`tests/test-kt.py`).
 - `tools/kt-mcp` (`src/kt_mcp.c`): newline-delimited JSON-RPC 2.0 stdio MCP server exposing all 23 unprefixed tools directly in-process over a persistent `kt_cache_t` (no CLI subprocess), including read-tracking for `renew` and identity-bound access elicitation with one-time continuation IDs.
 - `tools/kt-hooks` (`src/kt_hooks.c`): native startup and rate-limited frontier-maintenance hooks for Claude Code, Codex, OpenCode, and Copilot CLI.
 

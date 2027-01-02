@@ -58,6 +58,17 @@ with tempfile.TemporaryDirectory(prefix="proof-duplicate-test-") as temporary:
     assert result.returncode == 2 and "no-such-tree" in result.stderr, result
     assert not result.stdout and (project / "runs").read_text() == "ok\nok\n"
 
+with tempfile.TemporaryDirectory(prefix="proof-utf8-test-") as temporary:
+    root = Path(temporary) / ".knowledge"
+    root.mkdir()
+    (root / "unicode.md").write_text(
+        "Verbose diagnostics.\n\nProof:\n\n```python\n"
+        "import sys\nprint('界' * 1500)\nprint('x' + '🌍' * 1100, file=sys.stderr)\n"
+        "raise SystemExit(1)\n```\n")
+    report = run(root, "--no-stamp", "--verbose", expected=1).stdout
+    assert "stdout: " + "界" * 1365 + "\n... output truncated" in report
+    assert "stderr: x" + "🌍" * 1023 + "\n... output truncated" in report
+
 with tempfile.TemporaryDirectory(prefix="proof-stdin-test-") as temporary:
     root = Path(temporary) / ".knowledge"
     root.mkdir()
