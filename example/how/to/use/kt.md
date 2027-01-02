@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2027-01-02T03:00:35+00:00"
+revised_at: "2027-01-02T03:12:09+00:00"
 ---
 
 This is the shell reference for `kt`; prefer the `knowledgetrees.*` tools when available. Whole-leaf MCP reads return the complete answer, an optional non-green notice, and the revision hash required by `knowledgetrees.rewrite`; structured `source` is the unexpanded editable answer. Partial leaf reads are unsupported; ranked excerpts are selectors, not reads. Use the shell only when tools are unavailable. See `how/to/rewrite/a/knowledge/leaf.md` for revision reuse after rewrite.
@@ -167,7 +167,8 @@ root. Root discovery never walks parent directories. Ordinary restricted roots e
 no leaf paths/snippets; force-private roots expose no generated root identity either.
 
 An authorized directory outside discovery works with `--root /absolute/root`
-and `kt open /absolute/root:relative/path.md` without registering it.
+and `kt open /absolute/root:relative/path.md` without registering it. Use
+the same address for `kt rewrite`, including `--dry-run`.
 `kt open global:how/to/add/knowledge/leaves.md` selects a global leaf explicitly;
 `local:` selects the exact local tree; `project:` is a compatibility alias. An unqualified relative path tries project
 then global. Absolute Markdown leaf paths also work. Complete rendered content and frontmatter are returned on stdout; `--raw` skips expansion. When the stored bytes lack

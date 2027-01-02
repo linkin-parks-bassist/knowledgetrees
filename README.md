@@ -418,7 +418,8 @@ orientations.
 
 For an authorized tree outside discovery, use its absolute directory in
 `lookup(root=...)` and read the returned `/absolute/root:relative/path.md`
-address. This does not register the tree, invent a short label, or add it to
+address. Reuse that address and revision for a preview or rewrite without
+changing directories. This does not register the tree, invent a short label, or add it to
 `roots()` or default searches. Each request rechecks access.
 
 Use returned root-qualified addresses: `local:PATH`, `global:PATH`, or a full

@@ -584,6 +584,56 @@ static int qualified_leaf(const kt_context *context, const char *value,
     return 1;
 }
 
+/* A scoped read can return an absolute root outside discovery. Include it
+ * only in this mutation's ownership checks, never in the saved registry.
+ * Do this only for explicit arguments, not for references inside a leaf. */
+static int mutation_address(kt_context *context, const char *value,
+                            char **root, char **relative, char **error)
+{
+    int qualified = qualified_leaf(context, value, root, relative);
+    const char *colon;
+    char *selector;
+    char *expanded;
+
+    if (qualified < 0)
+        goto nomem;
+    if (qualified)
+        return kt_require_root(*root, NULL, error) == 0 ? KT_EXIT_OK : KT_EXIT_ACCESS;
+    colon = strchr(value, ':');
+    if (colon == NULL || !is_absolute_value(value))
+        return KT_EXIT_OK;
+    selector = kt_strndup(value, (size_t)(colon - value));
+    if (selector == NULL)
+        goto nomem;
+    expanded = expand_tilde(selector);
+    free(selector);
+    if (expanded == NULL)
+        goto nomem;
+    if (path_has_symlink_component(expanded)) {
+        free(expanded);
+        *error = kt_strdup("cannot rewrite through a symlink");
+        return KT_EXIT_ERROR;
+    }
+    if (kt_resolve_access_root(&context->config, expanded, root, NULL, NULL,
+                               error) != 0) {
+        free(expanded);
+        return KT_EXIT_ERROR;
+    }
+    free(expanded);
+    if (kt_require_root(*root, NULL, error) != 0)
+        return KT_EXIT_ACCESS;
+    if (kt_register_add_root(&context->config, *root, false, error) != 0)
+        return KT_EXIT_ERROR;
+    if (roots_push_copy(&context->aliases, *root, *root) != 0)
+        goto nomem;
+    *relative = kt_strdup(colon + 1);
+    if (*relative != NULL)
+        return KT_EXIT_OK;
+nomem:
+    *error = kt_strdup("out of memory");
+    return KT_EXIT_ERROR;
+}
+
 /* True when the relative value contains an empty, "." or ".." component. */
 static int has_unsafe_component(const char *value)
 {
@@ -611,7 +661,7 @@ static int has_unsafe_component(const char *value)
  * resolve_leaf(): resolve an address to an accessible existing .md leaf.
  * Returns 0 and an owned path, or an exit code and an owned message.
  */
-static int resolve_leaf(const kt_context *context, const char *value,
+static int resolve_leaf(kt_context *context, const char *value,
                         int writable, char **out_path, char **error)
 {
     kt_roots_t available = { NULL, 0 };
@@ -629,19 +679,12 @@ static int resolve_leaf(const kt_context *context, const char *value,
         *error = kt_strdup("no such leaf");
         return KT_EXIT_ERROR;
     }
-    qualified = qualified_leaf(context, value, &qualified_root, &relative);
-    if (qualified < 0) {
-        *error = kt_strdup("out of memory");
-        return KT_EXIT_ERROR;
-    }
+    result = mutation_address(context, value, &qualified_root, &relative, error);
+    if (result != KT_EXIT_OK)
+        goto done;
+    result = KT_EXIT_ERROR;
+    qualified = qualified_root != NULL;
     if (qualified) {
-        char *root_error = NULL;
-        if (kt_require_root(qualified_root, NULL, &root_error) != 0) {
-            *error = root_error != NULL ? root_error
-                                        : kt_strdup("kt: requested root is unavailable");
-            result = *error != NULL ? KT_EXIT_ACCESS : KT_EXIT_ERROR;
-            goto done;
-        }
         if (relative[0] == '/') {
             *error = kt_strdup("leaf path must be relative to its selected root");
             goto done;
@@ -810,7 +853,7 @@ done:
 }
 
 /* destination_leaf(): resolve and validate a move/combine destination. */
-static int destination_leaf(const kt_context *context, const char *value,
+static int destination_leaf(kt_context *context, const char *value,
                             char **out_path, char **error)
 {
     kt_roots_t available = { NULL, 0 };
@@ -829,19 +872,12 @@ static int destination_leaf(const kt_context *context, const char *value,
         *error = kt_strdup("invalid destination leaf");
         return KT_EXIT_ERROR;
     }
-    qualified = qualified_leaf(context, value, &qualified_root, &relative);
-    if (qualified < 0) {
-        *error = kt_strdup("out of memory");
-        return KT_EXIT_ERROR;
-    }
+    result = mutation_address(context, value, &qualified_root, &relative, error);
+    if (result != KT_EXIT_OK)
+        goto done;
+    result = KT_EXIT_ERROR;
+    qualified = qualified_root != NULL;
     if (qualified) {
-        char *root_error = NULL;
-        if (kt_require_root(qualified_root, NULL, &root_error) != 0) {
-            *error = root_error != NULL ? root_error
-                                        : kt_strdup("kt: requested root is unavailable");
-            result = *error != NULL ? KT_EXIT_ACCESS : KT_EXIT_ERROR;
-            goto done;
-        }
         if (relative[0] == '/' || has_unsafe_component(relative)) {
             *error = kt_strdup("destination must stay inside its selected root");
             goto done;
@@ -2148,7 +2184,7 @@ static int put_json_bool(kt_json_t *object, const char *key, int value)
     return 0;
 }
 
-static int rewrite_exec(const kt_context *context,
+static int rewrite_exec(kt_context *context,
                         const kt_rewrite_request *request, kt_strbuf *out,
                         char result_digest[65])
 {

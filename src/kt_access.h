@@ -332,7 +332,7 @@ char *kt_access_database(void);
 int kt_register_root(const char *root, const char *name,
                      char **registered_name, int *created, char **error);
 
-/* Include an add target in the caller's ownership checks, saving only on commit. */
+/* Include a root in ownership checks. Only committed add persists it. */
 int kt_register_add_root(kt_access_config_t *config, const char *root,
                          bool save, char **error);
 

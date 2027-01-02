@@ -480,7 +480,7 @@ static const command_help COMMAND_HELP[] = {
       "                  [--verifiable | --no-verifiable]\n"
       "                  path hash contents",
       "rewrite a leaf body using its read revision",
-      "  path                  existing leaf address\n"
+      "  path                  existing leaf address, including /absolute/root:relative/path.md\n"
       "  hash                  required SHA-256 revision supplied by the leaf read\n"
       "  contents              complete answer body (500 words maximum); use -- before positional arguments beginning with -\n"
       "  --dry-run             show the resulting diff without writing\n"

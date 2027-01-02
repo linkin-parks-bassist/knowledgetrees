@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Actor authority follows a trusted launcher, never the containing project."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -77,6 +78,17 @@ def main():
         command('open', address, actor='another-bot', expected=3)
         command('open', f'{explicit}:restricted/hidden.md', actor='coin', expected=3)
         command('open', f'{outside}:../../vault/answer.md', actor='coin', expected=2)
+        digest = hashlib.sha256(plan.read_bytes()).hexdigest()
+        command('rewrite', address, digest, plan.read_text(), '--dry-run', actor='coin')
+        command('rewrite', address, digest, 'Denied', actor='another-bot', expected=3)
+        hidden = nested / 'hidden.md'
+        command('rewrite', f'{explicit}:restricted/hidden.md', hashlib.sha256(hidden.read_bytes()).hexdigest(),
+                'Denied', actor='coin', expected=3)
+        link = base / 'link'
+        link.symlink_to(outside, target_is_directory=True)
+        assert 'symlink' in command('rewrite', f'{link}:what/is/the/plan.md', digest,
+                                    'Rejected', actor='coin', expected=2)
+        assert hashlib.sha256(plan.read_bytes()).hexdigest() == digest
         # Ordinary root denial and forced privacy remain stronger than actor authority.
         for policy in ('deny', 'force-private'):
             current['roots']['vault']['access'] = policy; config.write_text(json.dumps(current))
@@ -101,6 +113,20 @@ def main():
                         result = rpc(i, 'tools/call', {'name': name, 'arguments': arguments})['result']
                         assert not result['isError'] and 'Scoped detail.' in str(result), result
                         assert result['structuredContent']['source'] == plan.read_text()
+                    read = result['structuredContent']
+                    edit = dict(address=read['address'], revision=read['revision'], answer=read['source'])
+                    original = plan.read_bytes()
+                    preview = rpc(30, 'tools/call', {'name': 'rewrite', 'arguments': dict(edit, dry_run=True)})['result']
+                    assert not preview['isError'] and 'No change' in str(preview), preview
+                    assert plan.read_bytes() == original and config.read_bytes() == before
+                    changed = dict(edit, answer=edit['answer'].replace('Scoped plan.', 'Updated plan.'))
+                    committed = rpc(31, 'tools/call', {'name': 'rewrite', 'arguments': changed})['result']
+                    assert not committed['isError'] and 'Updated plan.' in plan.read_text(), committed
+                    stale = rpc(32, 'tools/call', {'name': 'rewrite', 'arguments': edit})['result']
+                    assert stale['isError'] and 'stale' in str(stale), stale
+                    reread = rpc(33, 'tools/call', {'name': 'read', 'arguments': {'address': address}})['result']
+                    assert reread['structuredContent']['source'] == changed['answer']
+                    assert 'Scoped detail.' in str(reread)
                     roots = rpc(22, 'tools/call', {'name': 'roots', 'arguments': {}})
                     assert str(outside) not in str(roots) and config.read_bytes() == before
                     blocked = rpc(23, 'tools/call', {'name': 'read', 'arguments': {
@@ -112,6 +138,9 @@ def main():
                     denied = rpc(24, 'tools/call', {'name': 'read', 'arguments': {
                         'address': address}})['result']
                     assert denied['isError'] and 'Scoped detail.' not in str(denied), denied
+                    denied_edit = dict(edit, revision=reread['structuredContent']['revision'])
+                    refused = rpc(34, 'tools/call', {'name': 'rewrite', 'arguments': denied_edit})['result']
+                    assert refused['isError'] and 'Updated plan.' in plan.read_text(), refused
                     config.write_bytes(before)
                     tree = projects[1] / '.knowledge'
                     args = {'root': str(tree), 'question': 'what is first use', 'answer': 'First-call fixture.'}
