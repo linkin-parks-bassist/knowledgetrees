@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2027-01-01T04:51:41+00:00"
+revised_at: "2027-01-02T03:00:35+00:00"
 ---
 
 Root discovery uses only the exact current-directory tree, the known global
@@ -10,6 +10,13 @@ parent directories. The presentation-only `kt info` walk is the exception: it
 checks `.knowledge/where/am/i.md` from `~` down to the working directory and prints
 only ancestor orientations whose roots are accessible to the launcher identity;
 it does not add those roots to discovery.
+
+`roots()` lists discovered roots, not every directory an actor may access.
+For a permitted tree outside that list, supply the absolute root directory
+to `lookup` and use its returned `/absolute/root:relative/path.md` address
+with `read`. Each request checks permission independently. This neither
+registers the directory nor creates a short name for it.
+
 The private registry is ~/.knowledge/.tools/roots.json; KT_CONFIG overrides it.
 Registration saves root metadata, not approval or leaf content.
 `kt register NAME PATH` records the path under NAME as an input alias. If the

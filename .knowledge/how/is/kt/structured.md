@@ -1,6 +1,6 @@
 ---
 status: green
-revised_at: "2027-01-01T16:39:22+00:00"
+revised_at: "2027-01-02T03:00:30+00:00"
 ---
 
 A shared C11 core library (`src/kt_*.{h,c}`, built via `Makefile` with `gcc -std=c11 -Wall -Wextra -O2`) compiles into three native binaries—`tools/kt`, `tools/kt-mcp`, and `tools/kt-hooks`. Each binary links the core directly. MCP tool dispatch does not start a CLI process. A requested proof can still run its own commands.
@@ -12,7 +12,7 @@ A shared C11 core library (`src/kt_*.{h,c}`, built via `Makefile` with `gcc -std
 - `kt_access`: root discovery, `roots.json` policy, station actors and standalone session bindings, `force-private`, grants, revocation, and registration. The CLI and MCP use the same access-view builder for root listings and queries. When session grants apply, the builder shares one read-only connection across roots and closes it before returning. Successful root and working-directory resolutions are memoised by expanded absolute spelling for one command or MCP request. Leaf paths and failures stay uncached by this memo, which is cleared before waiting for consent.
 - `kt_leaf`: flat Markdown front-matter parsing and validation, lifecycle health (green/yellow/brown), `lean_leaf`, `audit` signals (`kt_audit_canonical`, >500 whitespace-separated words of stored Markdown `suspect`, ≥6 dates `quite-suspect`), proof extraction, `![[address]]` inline directives, `render_leaf` with provenance and inode cycle protection, `expand_references`, and `LeafSnapshot`.
 - `kt_cache`: in-memory cache (`kt_cache_t`) of `RootAccessView`, per-root leaf inventories, parsed leaves, SHA-256 revisions, and lowercase bodies. The CLI uses temporary caches. MCP reuses inventories after draining Linux `inotify` events and checking root identity. Without full watch coverage it checks directory metadata instead. Leaf reuse requires matching file metadata. See [[why/is/kt/slow/on/a/miss.md]].
-- `kt_query`: read-side operations (`info`, `lookup`, `find`, `grep`, `dict`, `status`, `audit`, `open_leaf`) backed by `kt_cache_t`. Scoped inventory queries retain an explicitly authorized directory for the query even if discovery omitted it. Catalog decisions still govern nested roots. `tests/test-actors.py` checks this with a private descendant.
+- `kt_query`: read-side operations (`info`, `lookup`, `find`, `grep`, `dict`, `status`, `audit`, `open_leaf`) backed by `kt_cache_t`. Scoped queries and absolute root-qualified reads include an explicitly authorized directory in query-local ownership and alias resolution even if discovery omitted it. MCP lookup reopens the full returned address, including spaces. Catalog decisions still govern nested roots. `tests/test-actors.py` checks this with a private descendant.
 - `kt_mutate`: write and proof operations (`add`, `rewrite` with a 500-word source limit, `renew`, `undo`, `rm`, `mv` with inline repair, `combine`, `init`, `prove`).
 
 ## Binaries and harness integration

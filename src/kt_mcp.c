@@ -1969,7 +1969,7 @@ static kt_json_t *build_tools(void)
     properties = kt_json_object();
     if (properties == NULL ||
             props_add(properties, "address", prop_string_desc(
-                "Root-qualified leaf address returned by kt, e.g. local:what/is/the/plan.md")) != 0 ||
+                "Root-qualified leaf address, e.g. local:what/is/the/plan.md or /authorized/root:what/is/the/plan.md, even outside discovery")) != 0 ||
             props_add(properties, "raw", prop_bool()) != 0 ||
             props_add(properties, "refs", prop_integer_desc(
                 0, 8, "Reference hops to append (0 = none)")) != 0 ||
@@ -2265,7 +2265,7 @@ combine_done:
     /* roots */
     if (append_tool(tools, make_tool(
             "roots", "List roots",
-            "List the knowledge roots and their access policy.",
+            "List discovered roots and their access policy. Check other absolute root paths with access_status.",
             NULL, NULL, 0, 1, 0, 0)) != 0)
         goto fail;
 
@@ -3433,7 +3433,9 @@ static int tool_lookup(kt_json_t *arguments, tool_outcome *outcome,
                 for (index = 0; index < lines.length; index++) {
                     if (strncmp(lines.items[index], "kt: exact ", 10) == 0) {
                         const char *start = lines.items[index] + 10;
-                        size_t length = strcspn(start, " \t");
+                        /* Lean lookup emits one complete address per line.
+                         * The absolute root can contain spaces. */
+                        size_t length = strlen(start);
                         free(exact);
                         exact = kt_strndup(start, length);
                         break;

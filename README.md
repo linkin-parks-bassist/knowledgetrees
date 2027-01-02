@@ -416,6 +416,11 @@ lookup roots. Trees can live at repository or subsystem scope; register broader
 roots and obtain access when needed. `kt info` alone presents accessible ancestor
 orientations.
 
+For an authorized tree outside discovery, use its absolute directory in
+`lookup(root=...)` and read the returned `/absolute/root:relative/path.md`
+address. This does not register the tree, invent a short label, or add it to
+`roots()` or default searches. Each request rechecks access.
+
 Use returned root-qualified addresses: `local:PATH`, `global:PATH`, or a full
 canonical root directory followed by `:PATH`. `project:` and registered names
 remain input aliases. Registration does not grant access; registering a known

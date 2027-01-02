@@ -67,6 +67,16 @@ def main():
             if args == ('audit',):
                 assert 'words=501' in report and 'scanned=1 ' in report
         command('audit', '--root', str(explicit), actor='another-bot', expected=3)
+        outside = base / 'other project' / '.knowledge'
+        plan = outside / 'what/is/the/plan.md'
+        plan.parent.mkdir(parents=True)
+        plan.write_text('Scoped plan.\n\n![[detail.md]]\n')
+        (outside / 'detail.md').write_text('Scoped detail.\n')
+        address = f'{outside}:what/is/the/plan.md'
+        assert 'Scoped detail.' in command('open', address, actor='coin')
+        command('open', address, actor='another-bot', expected=3)
+        command('open', f'{explicit}:restricted/hidden.md', actor='coin', expected=3)
+        command('open', f'{outside}:../../vault/answer.md', actor='coin', expected=2)
         # Ordinary root denial and forced privacy remain stronger than actor authority.
         for policy in ('deny', 'force-private'):
             current['roots']['vault']['access'] = policy; config.write_text(json.dumps(current))
@@ -83,6 +93,26 @@ def main():
                     return json.loads(server.stdout.readline())
                 rpc(1, 'initialize', {'clientInfo': {'name': 'coin', 'version': '1'}, 'capabilities': {}})
                 if actor:
+                    before = config.read_bytes()
+                    for i, (name, arguments) in enumerate([
+                        ('lookup', {'root': str(outside), 'question': 'what is the plan'}),
+                        ('read', {'address': address}),
+                    ], 20):
+                        result = rpc(i, 'tools/call', {'name': name, 'arguments': arguments})['result']
+                        assert not result['isError'] and 'Scoped detail.' in str(result), result
+                        assert result['structuredContent']['source'] == plan.read_text()
+                    roots = rpc(22, 'tools/call', {'name': 'roots', 'arguments': {}})
+                    assert str(outside) not in str(roots) and config.read_bytes() == before
+                    blocked = rpc(23, 'tools/call', {'name': 'read', 'arguments': {
+                        'address': f'{explicit}:restricted/hidden.md'}})['result']
+                    assert blocked['isError'] and 'fixtureword' not in str(blocked)
+                    limited = json.loads(before)
+                    limited['actors'][actor] = {'default': 'allow', 'roots': {str(outside): 'deny'}}
+                    config.write_text(json.dumps(limited))
+                    denied = rpc(24, 'tools/call', {'name': 'read', 'arguments': {
+                        'address': address}})['result']
+                    assert denied['isError'] and 'Scoped detail.' not in str(denied), denied
+                    config.write_bytes(before)
                     tree = projects[1] / '.knowledge'
                     args = {'root': str(tree), 'question': 'what is first use', 'answer': 'First-call fixture.'}
                     before = config.read_bytes()

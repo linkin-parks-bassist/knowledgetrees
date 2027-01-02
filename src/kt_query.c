@@ -356,6 +356,9 @@ typedef struct {
 static int session_config(kt_query_session *session, char **error);
 static int session_aliases(kt_query_session *session, char **error);
 static int session_discovered(kt_query_session *session, char **error);
+static int select_leaf_roots(kt_query_session *session, int local, int global,
+                             const char *root_value, kt_roots_t *out,
+                             char **error);
 
 static int roots_append(kt_roots_t *roots, const char *label,
                         const char *path)
@@ -1138,13 +1141,34 @@ static int resolve_leaf(kt_query_session *session, const char *value, int sugges
     {
         const char *alias_root;
         const char *alias_relative;
-        if (longest_alias(&session->aliases, value, &alias_root,
-                          &alias_relative)) {
+        const char *colon = strchr(value, ':');
+        /* An explicit address returned by a scoped search must work in a
+         * fresh request, even when the root has no registered alias. */
+        int qualified = longest_alias(&session->aliases, value, &alias_root,
+                                      &alias_relative);
+        if (!qualified && colon && value_is_absolute(value)) {
+            char *selector = kt_strndup(value, (size_t)(colon - value));
+            int selected;
+            if (selector == NULL)
+                return query_error(error, "kt: out of memory");
+            selected = select_leaf_roots(session, 0, 0, selector, &allowed, error);
+            free(selector);
+            if (selected != 0) {
+                access_denied = selected == KT_QUERY_ACCESS;
+                goto done;
+            }
+            qualified = 1;
+            alias_root = allowed.items[0].path;
+            alias_relative = colon + 1;
+        }
+        if (qualified) {
             int require_status;
             qualified_root = kt_strdup(alias_root);
             relative = alias_relative;
-            if (qualified_root == NULL)
-                return query_error(error, "kt: out of memory");
+            if (qualified_root == NULL) {
+                query_error(error, "kt: out of memory");
+                goto done;
+            }
             require_status = session_require_root(session, qualified_root,
                                                   NULL, error);
             if (require_status != 0) {
@@ -2655,10 +2679,6 @@ done:
     return status;
 }
 
-static int select_leaf_roots(kt_query_session *session, int local, int global,
-                             const char *root_value, kt_roots_t *out,
-                             char **error);
-
 int kt_cmd_find(const kt_query_options_t *options, int local, int global,
                 const char *root_value, const kt_strvec *terms,
                 int limit, kt_find_page *page, double min_coverage,
@@ -3752,7 +3772,14 @@ static int select_leaf_roots(kt_query_session *session, int local, int global,
         status = session_require_root(session, root, label, error);
         if (status == 0) {
             identity = kt_root_identity(root, session->cwd);
+            /* Keep ownership and aliases query-local. Nested catalog roots
+             * still win the deepest-owner check; default discovery is intact. */
             if (identity == NULL ||
+                    (!kt_access_view_decision(session->view, root) &&
+                     (session_discovered(session, error) != 0 ||
+                      session_aliases(session, error) != 0 ||
+                      roots_append(&session->discovered, identity, root) != 0 ||
+                      roots_append(&session->aliases, root, root) != 0)) ||
                     roots_append(out, identity, root) != 0) {
                 free(identity);
                 query_error(error, "kt: out of memory");
